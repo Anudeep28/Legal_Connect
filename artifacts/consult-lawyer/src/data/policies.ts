@@ -547,6 +547,63 @@ This Disclaimer is governed by the laws of India. Any disputes arising from this
 10. CONTACT
 
 For questions about this Disclaimer: support@consultwithlawyer.in`,
+  }, {
+    revisionId: 'disclaimer-2026-11-29',
+    effectiveDate: '2026-11-29',
+    reviewStatus: 'pending-review',
+    content: `DISCLAIMER
+
+Last updated: 29 November 2026
+
+PLEASE READ THIS DISCLAIMER CAREFULLY BEFORE USING THE LAW WRITER PLATFORM.
+
+1. NO LEGAL ADVICE
+
+The Consult with Lawyer platform ("Platform") is a technology tool that assists legal professionals in creating legal documents and connects clients with lawyers. The Platform itself does not provide legal advice, legal opinions, or legal representation.
+
+2. NO ADVOCATE-CLIENT RELATIONSHIP
+
+2.1. Creating an account, browsing lawyer profiles, or using document templates does not establish an advocate-client relationship.
+2.2. A consultation booked through the Platform is a private engagement between the Client and the Lawyer. Whether it creates an advocate-client relationship is governed by the Advocates Act, 1961, and the Bar Council of India Rules. The Company is not a party to any such relationship.
+2.3. The Company does not endorse, guarantee, or take responsibility for the legal advice, documents, or services provided by any Lawyer on the Platform.
+
+3. AI-GENERATED CONTENT
+
+3.1. When the relevant service is configured, the Platform can use AI for: (a) speech-to-text transcription of dictation audio submitted by a user; (b) transcription of consultation-call audio only when call recording is enabled and both participants separately consent; (c) document drafting from text a Lawyer submits, which may include consultation notes or a transcript; and (d) translation of submitted text into supported languages. Video consultations transmit live camera video and audio through Twilio. If recording is enabled, Twilio's recording rules include audio tracks only and exclude camera video. Drafting and translation requests use DeepSeek; transcription uses ElevenLabs through a Replit-managed connector. Submitted text or audio is sent to the relevant provider for that request. Call transcripts are not sent to DeepSeek automatically; the Lawyer must review the transcript, select a template, acknowledge the provider disclosure, and request a draft. The draft is a preview only and is not delivered unless the Lawyer explicitly reviews and publishes it. Call recording is disabled by default. The Platform does not intentionally retain dictation audio as an account recording.
+3.2. AI-generated content is assistive and may contain errors, omissions, or inaccuracies. It must be reviewed and verified by a qualified legal professional before use in any legal proceeding, court filing, regulatory submission, or contractual engagement.
+3.3. The Company disclaims all liability for consequences arising from the use of AI-generated content without professional review.
+
+4. TEMPLATES
+
+4.1. Legal templates on the Platform are provided as starting points for common Indian legal documents. They are general in nature and may not address the specific requirements of your matter, jurisdiction, or court.
+4.2. Templates reflect the law as understood at the time of creation. Laws and court rules change. Users must verify that templates are current and applicable to their case.
+4.3. Criminal law templates offer references to both the Indian Penal Code / Code of Criminal Procedure (for cases registered before 1 July 2024) and the Bharatiya Nyaya Sanhita / Bharatiya Nagarik Suraksha Sanhita (for cases registered on or after 1 July 2024). Users must select the correct legal regime.
+
+5. LAWYER VERIFICATION
+
+5.1. We verify that Lawyers registered on the Platform hold a valid Bar Council enrolment number. This verification confirms enrolment; it does not constitute a character reference, competence assessment, or guarantee of the quality of services.
+5.2. Ratings and reviews on the Platform are provided by users and reflect individual experiences. They are not professional evaluations.
+
+6. LIMITATION OF LIABILITY
+
+To the maximum extent permitted by law, the Company, its directors, employees, and affiliates shall not be liable for any direct, indirect, incidental, special, or consequential damages arising from: (a) use of or inability to use the Platform; (b) reliance on any content, document, or advice obtained through the Platform; (c) unauthorized access to your data; (d) errors or interruptions in AI services.
+
+7. BAR COUNCIL COMPLIANCE
+
+7.1. Lawyer profiles on the Platform are informational listings maintained by the Lawyers themselves, intended to help clients make informed choices. They are not advertisements within the meaning of Rule 36 of the Bar Council of India Rules.
+7.2. Lawyers are responsible for ensuring their profile information complies with Bar Council of India Rules and their respective State Bar Council rules.
+
+8. THIRD-PARTY SERVICES
+
+The Platform uses Clerk for account sign-in and, when configured, DeepSeek for drafting and translation and ElevenLabs through a Replit-managed connector for transcription. Razorpay checkout, Twilio phone verification or video consultations, Resend email, and browser push are available only when their respective features are enabled. Recording is disabled by default. If enabled, a consultation is recorded only after both participants separately consent; only audio tracks are included in the recording and camera video is excluded. If either participant declines, the call may proceed unrecorded. The Platform requests Twilio to delete recorded audio after transcription succeeds or after three failed attempts. ElevenLabs processes the audio tracks to create a transcript. No SMS appointment reminders are sent. MSG91 and Jitsi are not used by the current application. Third-party processing and availability are subject to each provider's current terms and privacy information; provider acceptance does not guarantee delivery or receipt.
+
+9. GOVERNING LAW
+
+This Disclaimer is governed by the laws of India. Any disputes arising from this Disclaimer shall be subject to the exclusive jurisdiction of the courts at New Delhi, India.
+
+10. CONTACT
+
+For questions about this Disclaimer: support@consultwithlawyer.in`,
   }],
 };
 

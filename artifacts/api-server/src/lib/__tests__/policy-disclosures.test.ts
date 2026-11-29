@@ -62,7 +62,8 @@ test("public privacy and disclaimer disclosures match configured providers", () 
   assert.match(privacy, /If enabled, Twilio may process your phone number/i);
   assert.match(privacy, /Resend may process your email address/i);
   assert.match(privacy, /Browser push uses the applicable browser\/push service/i);
-  assert.match(disclaimer, /Razorpay checkout, Twilio phone verification or audio calls, Resend email, and browser push are available only when their respective features are enabled/i);
+  assert.match(disclaimer, /Razorpay checkout, Twilio phone verification or video consultations, Resend email, and browser push are available only when their respective features are enabled/i);
+  assert.match(disclaimer, /only audio tracks are included in the recording and camera video is excluded/i);
 });
 
 test("call recording is disclosed as disabled and requires both participants' consent", () => {
@@ -77,7 +78,7 @@ test("call recording is disclosed as disabled and requires both participants' co
   assert.match(privacy, /recording session is 24 hours old/i);
   assert.match(privacy, /failed deletion requests are retried/i);
   assert.match(disclaimer, /Call recording is disabled by default/i);
-  assert.match(disclaimer, /if either declines, the call may proceed unrecorded/i);
+  assert.match(disclaimer, /if either participant declines, the call may proceed unrecorded/i);
   assert.match(simplePagesSource, /Call recording is disabled by default; if enabled, it requires separate consent from both the client and lawyer/i);
   assert.doesNotMatch(
     `${terms}\n${privacy}\n${disclaimer}`,
@@ -108,6 +109,9 @@ test("policy revisions carry dates, review status, and retained wording", () => 
       }
     }
   }
+  assert.equal(policyRevisionHistory.disclaimer[0].reviewStatus, "approved");
+  assert.equal(policyRevisionHistory.disclaimer.at(-1)?.revisionId, "disclaimer-2026-11-29");
+  assert.equal(policyRevisionHistory.disclaimer.at(-1)?.reviewStatus, "pending-review");
 
   const approved = policyRevisionHistory.terms.find((revision) => revision.reviewStatus === "approved")!;
   assert.ok(approved, "terms should retain an approved revision");
