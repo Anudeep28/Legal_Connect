@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Camera, CameraOff } from 'lucide-react';
 import {
   useGetConsultationCall, useJoinConsultationCall, useSetCallRecordingConsent,
   useUpdateCallRecordingLanguage,
@@ -11,6 +12,7 @@ import { errMsg, fmtDateTime } from '@/lib/format';
 
 function stopRoom(room: Room) {
   room.localParticipant.audioTracks.forEach((publication) => publication.track.stop());
+  room.localParticipant.videoTracks.forEach((publication) => publication.track.stop());
   room.disconnect();
 }
 
@@ -24,6 +26,8 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
   const languageMutation = useUpdateCallRecordingLanguage();
   const roomRef = useRef<Room | null>(null);
   const audioRef = useRef<HTMLDivElement>(null);
+  const localVideoRef = useRef<HTMLDivElement>(null);
+  const remoteVideoRef = useRef<HTMLDivElement>(null);
   const generation = useRef(0);
   const recordingChoiceTouched = useRef(false);
   const [consent, setConsent] = useState(false);
@@ -35,14 +39,18 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [cameraEnabled, setCameraEnabled] = useState(true);
   const leave = () => {
     generation.current++;
     if (roomRef.current) stopRoom(roomRef.current);
     roomRef.current = null;
     audioRef.current?.replaceChildren();
+    localVideoRef.current?.replaceChildren();
+    remoteVideoRef.current?.replaceChildren();
     setConnected(false);
     setBusy(false);
     setMuted(false);
+    setCameraEnabled(true);
     setConsent(false);
     setRecordingDisclosureAcknowledged(false);
     setState('Not connected');
@@ -94,8 +102,12 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       if (attempt !== generation.current) return;
       const { connect } = await import('twilio-video');
       if (attempt !== generation.current) return;
-      setState('Connecting to Twilio…');
-      const room = await connect(access.token, { name: access.room, audio: true, video: false });
+      setState('Connecting to Twilio Video…');
+      const room = await connect(access.token, {
+        name: access.room,
+        audio: true,
+        video: { width: 640, height: 480, frameRate: 24 },
+      });
       createdRoom = room;
       if (attempt !== generation.current) { stopRoom(room); return; }
       if (room.isRecording !== access.recordingEnabled) {
@@ -106,19 +118,40 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       }
       roomRef.current = room;
       const attach = (track: RemoteTrack) => {
-        if (track.kind !== 'audio') return;
-        const audio = track.attach();
-        audioRef.current?.appendChild(audio);
-        void audio.play().catch(() => setError('Audio playback was blocked. Tap Enable speaker audio.'));
+        if (track.kind === 'audio') {
+          const audio = track.attach();
+          audioRef.current?.appendChild(audio);
+          void audio.play().catch(() => setError('Audio playback was blocked. Tap Enable speaker audio.'));
+          return;
+        }
+        if (track.kind === 'video') {
+          const video = track.attach() as HTMLVideoElement;
+          video.autoplay = true;
+          video.playsInline = true;
+          video.className = 'h-full w-full object-cover';
+          remoteVideoRef.current?.replaceChildren(video);
+        }
+      };
+      const attachLocalVideo = () => {
+        room.localParticipant.videoTracks.forEach(({ track }) => {
+          const video = track.attach() as HTMLVideoElement;
+          video.autoplay = true;
+          video.playsInline = true;
+          video.muted = true;
+          video.className = 'h-full w-full scale-x-[-1] object-cover';
+          localVideoRef.current?.replaceChildren(video);
+        });
+      };
+      const detach = (track: RemoteTrack) => {
+        track.detach().forEach((element) => element.remove());
       };
       const attachParticipant = (participant: RemoteParticipant) => {
         participant.tracks.forEach((p) => { if (p.isSubscribed && p.track) attach(p.track); });
       };
       room.participants.forEach(attachParticipant);
+      attachLocalVideo();
       room.on('trackSubscribed', attach);
-      room.on('trackUnsubscribed', (track) => {
-        if (track.kind === 'audio') track.detach().forEach((element) => element.remove());
-      });
+      room.on('trackUnsubscribed', detach);
       room.on('participantConnected', () => setState('Connected — both participants have joined'));
       room.on('participantDisconnected', () => setState('Connected — waiting for the other participant'));
       room.on('reconnecting', () => setState('Connection interrupted — reconnecting…'));
@@ -135,10 +168,13 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       });
       room.on('disconnected', (_room, failure) => {
         room.localParticipant.audioTracks.forEach((p) => p.track.stop());
+        room.localParticipant.videoTracks.forEach((p) => p.track.stop());
         if (roomRef.current === room) {
           roomRef.current = null;
           audioRef.current?.replaceChildren();
-          setConnected(false); setMuted(false); setConsent(false); setRecordingDisclosureAcknowledged(false);
+          localVideoRef.current?.replaceChildren();
+          remoteVideoRef.current?.replaceChildren();
+          setConnected(false); setMuted(false); setCameraEnabled(true); setConsent(false); setRecordingDisclosureAcknowledged(false);
           setState('Disconnected');
           if (failure) setError('The call disconnected. Check your connection and join again.');
         }
@@ -181,14 +217,25 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
     }
   };
   return <section className="mt-6 space-y-4 rounded-3xl border bg-card p-5" data-testid="consultation-call">
-    <h2 className="font-display text-xl font-semibold">Private audio consultation</h2>
-    <p className="text-sm text-muted-foreground">Only you and the assigned consultation participant can join. Calls open 10 minutes before the appointment and the join window ends at {fmtDateTime(c.endsAt)} IST. If either person disconnects early, the consultation remains booked and both participants can rejoin before that time. Disconnecting does not mark it complete; the assigned lawyer can mark it complete here, which closes call access. {availability.data?.recordingConsentEnabled ? 'Recording is optional and starts only if both participants opt in for this consultation. If either declines or withdraws, the call is stopped and any rejoin is unrecorded.' : 'Recording is disabled; no call audio is saved by this app.'}</p>
+    <h2 className="font-display text-xl font-semibold">Private video consultation</h2>
+    <p className="text-sm text-muted-foreground">Only you and the assigned consultation participant can join. Calls open 10 minutes before the appointment and the join window ends at {fmtDateTime(c.endsAt)} IST. If either person disconnects early, the consultation remains booked and both participants can rejoin before that time. Disconnecting does not mark it complete; the assigned lawyer can mark it complete here, which closes call access. {availability.data?.recordingConsentEnabled ? 'Recording is optional and starts only if both participants opt in. Twilio records audio tracks only; camera video is not recorded. If either declines or withdraws, the call is stopped and any rejoin is unrecorded.' : 'Recording is disabled; Twilio does not save call audio or video for this app.'}</p>
     <p role="status" data-testid="call-status">{state}</p>
     {availability.isLoading && <p className="text-sm">Checking call availability…</p>}
     {availability.isError && <p role="alert" className="text-sm text-destructive">{errMsg(availability.error)}</p>}
     {availability.data && !availability.data.canJoin && <p className="text-sm" data-testid="call-unavailable">{availability.data.reason}</p>}
+    <div className={connected ? 'grid w-full gap-3 sm:grid-cols-2' : 'hidden'} data-testid="call-video-tiles">
+      <div className="relative aspect-video overflow-hidden rounded-xl bg-slate-950">
+        <div ref={localVideoRef} className="h-full w-full" data-testid="local-video" />
+        {!cameraEnabled && <span className="absolute inset-0 flex items-center justify-center bg-slate-900 text-sm text-white">Your camera is off</span>}
+        <span className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-white">You</span>
+      </div>
+      <div className="relative aspect-video overflow-hidden rounded-xl bg-slate-950">
+        <div ref={remoteVideoRef} className="h-full w-full" data-testid="remote-video" />
+        <span className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-white">{asLawyer ? 'Client' : 'Assigned lawyer'}</span>
+      </div>
+    </div>
     {availability.data?.recordingConsentEnabled && <>
-       <p className="text-sm" data-testid="recording-consent-disclosure">If both participants opt in, Twilio records separate audio tracks and sends them to ElevenLabs for transcription after the room ends. The assigned lawyer can correct the private transcript before choosing a template for a DeepSeek draft. Twilio audio is deleted after transcription succeeds or after three failed attempts. Nothing is sent to the client until the lawyer reviews and publishes it. If either participant declines or withdraws, the call remains unrecorded from that point. <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-4" data-testid={`link-recording-privacy-${c.id}`}>Read the Privacy Policy</Link>.</p>
+       <p className="text-sm" data-testid="recording-consent-disclosure">If both participants opt in, Twilio records separate audio tracks only; camera video is excluded from the recording. The audio is sent to ElevenLabs for transcription after the room ends. The assigned lawyer can correct the private transcript before choosing a template for a DeepSeek draft. Twilio audio is deleted after transcription succeeds or after three failed attempts. Nothing is sent to the client until the lawyer reviews and publishes it. If either participant declines or withdraws, the call is unrecorded from that point. <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-4" data-testid={`link-recording-privacy-${c.id}`}>Read the Privacy Policy</Link>.</p>
       {availability.data.recordingMode === 'unrecorded' && <p role="status" className="text-sm" data-testid="recording-locked-off">This consultation is locked to an unrecorded call because a participant declined or withdrew consent.</p>}
       {asLawyer && availability.data.recordingLanguageEditable && (
         <label className="block max-w-sm space-y-1 text-sm">
@@ -210,7 +257,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       )}
     </>}
     {!connected && <>
-      <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} data-testid="consent-microphone" />I consent to microphone access and transmission of my audio to the other participant through Twilio for this call.</label>
+      <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} data-testid="consent-media" />I consent to microphone and camera access and transmission of my audio and video to the other participant through Twilio for this call.</label>
       {availability.data?.recordingConsentEnabled ? (
         <>
           <label className="flex items-start gap-3 text-sm"><input type="radio" name={`recording-choice-${c.id}`} checked={recordingChoice === 'record'} disabled={busy || availability.data.recordingMode === 'unrecorded'} onChange={() => { recordingChoiceTouched.current = true; setRecordingChoice('record'); }} data-testid="consent-record-call" />I agree to record this consultation for a private transcript that the assigned lawyer may use to prepare a reviewed document draft.</label>
@@ -219,7 +266,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
           <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={recordingDisclosureAcknowledged} disabled={busy} onChange={(e) => setRecordingDisclosureAcknowledged(e.target.checked)} data-testid="consent-recording-disclosure" />I have read the recording disclosure and understand that choosing “Join without recording” is allowed.</label>
         </>
       ) : (
-        <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={recordingDisclosureAcknowledged} disabled={busy} onChange={(e) => setRecordingDisclosureAcknowledged(e.target.checked)} data-testid="consent-no-recording" />I understand recording is disabled. I will not record the other participant without their explicit consent.</label>
+        <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={recordingDisclosureAcknowledged} disabled={busy} onChange={(e) => setRecordingDisclosureAcknowledged(e.target.checked)} data-testid="consent-no-recording" />I understand this video call is not recorded by the app. I will not record the other participant without their explicit consent.</label>
       )}
       <Button onClick={start} disabled={!availability.data?.canJoin || !consent || !recordingDisclosureAcknowledged || busy || (recordingChoice === 'record' && availability.data?.recordingConsentEnabled === true && availability.data.otherRecordingConsent !== true && availability.data.myRecordingConsent === true)} data-testid="button-join-call">{busy ? 'Connecting…' : recordingChoice === 'record' && availability.data?.recordingConsentEnabled ? 'Join recorded call' : 'Join or rejoin unrecorded call'}</Button>
       {busy && <Button variant="outline" className="ml-2" onClick={leave}>Cancel connection</Button>}
@@ -230,6 +277,11 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
         roomRef.current?.localParticipant.audioTracks.forEach((p) => next ? p.track.disable() : p.track.enable());
         setMuted(next);
       }} data-testid="button-mute-call">{muted ? 'Unmute microphone' : 'Mute microphone'}</Button>
+      <Button variant="outline" onClick={() => {
+        const next = !cameraEnabled;
+        roomRef.current?.localParticipant.videoTracks.forEach((p) => next ? p.track.disable() : p.track.enable());
+        setCameraEnabled(next);
+      }} data-testid="button-toggle-camera">{cameraEnabled ? <><CameraOff className="mr-2 h-4 w-4" />Turn camera off</> : <><Camera className="mr-2 h-4 w-4" />Turn camera on</>}</Button>
       <Button variant="outline" onClick={speaker}>Enable speaker audio</Button>
       {availability.data?.recordingEnabled && <Button variant="destructive" onClick={stopRecording} disabled={busy} data-testid="button-stop-recording">Withdraw consent and end call</Button>}
       <Button variant="destructive" onClick={leave} data-testid="button-leave-call">Leave call</Button>

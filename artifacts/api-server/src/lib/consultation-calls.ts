@@ -257,9 +257,15 @@ export async function issueCallAccess(
         stage = "create-room";
         room = await client.video.v1.rooms.create({
           uniqueName: `consultation-${randomUUID()}`, type: "group",
-          maxParticipants: 2, recordParticipantsOnConnect: shouldRecord,
-          audioOnly: true,
-          ...(shouldRecord ? { statusCallback: callRecordingCallbackUrl()!, statusCallbackMethod: "POST" as const } : {}),
+          maxParticipants: 2,
+          audioOnly: false,
+          recordParticipantsOnConnect: false,
+          ...(shouldRecord ? {
+            // Room recordings are track-based: include audio only, never camera video.
+            recordingRules: [{ type: "include", kind: "audio" }],
+            statusCallback: callRecordingCallbackUrl()!,
+            statusCallbackMethod: "POST" as const,
+          } : {}),
           maxParticipantDuration: Math.max(1, Math.ceil((new Date(c.endsAt).getTime() - Date.now()) / 1000)),
           emptyRoomTimeout: 5, unusedRoomTimeout: 5,
         });

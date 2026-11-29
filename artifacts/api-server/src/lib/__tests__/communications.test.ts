@@ -194,7 +194,10 @@ test("Twilio room tokens are restricted to participants and record explicit cons
   const roomSid = `RM${"3".repeat(32)}`;
   const provider = nock("https://video.twilio.com")
     .post("/v1/Rooms", (body) => {
-      assert.equal(String(body.RecordParticipantsOnConnect), "false"); assert.equal(String(body.MaxParticipants), "2"); return true;
+      assert.equal(String(body.RecordParticipantsOnConnect), "false");
+      assert.equal(String(body.AudioOnly), "false");
+      assert.equal(body.RecordingRules, undefined);
+      assert.equal(String(body.MaxParticipants), "2"); return true;
     })
     .reply(201, { sid: roomSid, unique_name: "synthetic-room", status: "in-progress", record_participants_on_connect: false });
   const access = await issueCallAccess(await account(clientId), c.id, { hasTranscriptionConnection: async () => true });
@@ -226,8 +229,13 @@ test("record-enabled rooms require both per-consultation choices; withdrawal clo
 
   const roomSid = `RM${"4".repeat(32)}`;
   const createRoom = nock("https://video.twilio.com")
-    .post("/v1/Rooms", (body) => String(body.RecordParticipantsOnConnect) === "true")
-    .reply(201, { sid: roomSid, unique_name: "recording-room", status: "in-progress", record_participants_on_connect: true });
+    .post("/v1/Rooms", (body) => {
+      assert.equal(String(body.RecordParticipantsOnConnect), "false");
+      assert.equal(String(body.AudioOnly), "false");
+      assert.deepEqual(JSON.parse(String(body.RecordingRules)), [{ type: "include", kind: "audio" }]);
+      return true;
+    })
+    .reply(201, { sid: roomSid, unique_name: "recording-room", status: "in-progress", record_participants_on_connect: false, audio_only: false });
   const access = await issueCallAccess(await account(clientId), c.id, { hasTranscriptionConnection: async () => true });
   assert.equal(access.recordingEnabled, true);
   assert.ok(createRoom.isDone());

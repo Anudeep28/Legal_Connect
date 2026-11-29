@@ -8,11 +8,12 @@ asked to continue without the integrations. This implementation is deliberately
 Do not enable service flags based only on synthetic tests.
 
 The original repository used randomly generated public Jitsi Meet links. These
-did not enforce the new app's participant access rules. This app instead prepares
-**Twilio Programmable Video audio-only rooms**, not TwiML/PSTN telephone calls.
-The browser SDK does not request camera access. Optional SMS verification uses
-Twilio Verify. Resend sends email. Standard Web Push sends generic browser alerts.
-These services can incur charges.
+did not enforce the new app's participant access rules. This app uses authenticated
+**Twilio Programmable Video rooms** for client/lawyer video consultations, not
+TwiML/PSTN telephone calls. If recording is enabled and both participants consent,
+Twilio Recording Rules include audio tracks only and exclude camera video.
+Optional SMS verification uses Twilio Verify. Resend sends email. Standard Web
+Push sends generic browser alerts. These services can incur charges.
 
 ## Activation
 
@@ -34,19 +35,28 @@ Joining requires:
   have no call-listening privilege.
 - A non-demo, paid appointment accepted by the lawyer.
 - The time window from 10 minutes before start until the stored end instant.
-- Explicit microphone consent and acknowledgement that recording is disabled.
+- Explicit microphone/camera consent and acknowledgement of the current recording choice.
 
 Tokens last at most five minutes and are restricted to one provider room and
 one account identity. The frontend distinguishes waiting, connected,
 reconnecting and failed states from provider events; token issuance alone is
 not a connected call. Leaving/unmounting stops microphone tracks.
 
-No call-recording feature or durable audio storage is implemented. Rooms are
-created with recording off; joining is rejected if the provider reports recording
-enabled, and the browser disconnects on a recording-start event. Do not change
-Twilio recording settings during a session. The app cannot technically prevent a
-participant from recording outside the app. Stored consent records contain only
-account, consultation, policy version and consent time, not audio.
+Recording is disabled by default and separately gated by
+`TWILIO_CALL_RECORDING_ENABLED=true`, active Twilio calling configuration, and a
+valid HTTPS `APP_PUBLIC_URL`. When enabled, the client and assigned lawyer must
+both affirmatively opt in for that consultation. The app creates rooms with
+recording off and applies a server-side rule to include only audio tracks; video
+tracks are not recorded. Joining is rejected if the provider reports an unexpected
+recording state, and the browser disconnects on an unexpected recording-start
+event. The app cannot technically prevent a participant from recording outside
+the app. Stored consent records contain account, consultation, policy version and
+consent time, not audio.
+
+After a recording callback, the worker downloads each Twilio audio track for
+ElevenLabs transcription and requests deletion from Twilio after processing. The
+app stores transcript data and recording inventory metadata, not durable raw audio
+files. Deletion and retries depend on the app worker and provider being available.
 
 The worker closes rooms after completion, cancellation, the scheduled end,
 participant suspension, or lawyer-approval withdrawal, retrying closure on
