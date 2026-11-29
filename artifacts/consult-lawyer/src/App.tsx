@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ClerkProvider, useAuth, useClerk } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
@@ -7,21 +7,29 @@ import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wo
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import NotFound from '@/pages/not-found';
 import { SiteFooter, SiteHeader } from '@/components/shell';
-import Home from '@/pages/home';
-import Lawyers from '@/pages/lawyers';
-import LawyerDetail from '@/pages/lawyer-detail';
-import Dashboard from '@/pages/dashboard';
-import Consultations from '@/pages/consultations';
-import ConsultationDetail from '@/pages/consultation-detail';
-import Documents from '@/pages/documents';
-import DocumentEditor from '@/pages/document-editor';
-import Templates from '@/pages/templates';
-import LawyerProfilePage from '@/pages/lawyer-profile';
-import Admin from '@/pages/admin';
-import { ForLawyers, Grievances, Notifications, Plans, Policy, Settings } from '@/pages/simple';
-import { SignInPage, SignUpPage } from '@/pages/auth';
+
+const NotFound = lazy(() => import('@/pages/not-found'));
+const Home = lazy(() => import('@/pages/home'));
+const Lawyers = lazy(() => import('@/pages/lawyers'));
+const LawyerDetail = lazy(() => import('@/pages/lawyer-detail'));
+const Dashboard = lazy(() => import('@/pages/dashboard'));
+const Consultations = lazy(() => import('@/pages/consultations'));
+const ConsultationDetail = lazy(() => import('@/pages/consultation-detail'));
+const Documents = lazy(() => import('@/pages/documents'));
+const DocumentEditor = lazy(() => import('@/pages/document-editor'));
+const Templates = lazy(() => import('@/pages/templates'));
+const LawyerProfilePage = lazy(() => import('@/pages/lawyer-profile'));
+const Admin = lazy(() => import('@/pages/admin'));
+const ForLawyers = lazy(() => import('@/pages/simple').then((m) => ({ default: m.ForLawyers })));
+const Grievances = lazy(() => import('@/pages/simple').then((m) => ({ default: m.Grievances })));
+const Notifications = lazy(() => import('@/pages/simple').then((m) => ({ default: m.Notifications })));
+const Plans = lazy(() => import('@/pages/simple').then((m) => ({ default: m.Plans })));
+const Policy = lazy(() => import('@/pages/simple').then((m) => ({ default: m.Policy })));
+const Settings = lazy(() => import('@/pages/simple').then((m) => ({ default: m.Settings })));
+const loadAuthPages = () => import('@/pages/auth');
+const SignInPage = lazy(() => loadAuthPages().then((m) => ({ default: m.SignInPage })));
+const SignUpPage = lazy(() => loadAuthPages().then((m) => ({ default: m.SignUpPage })));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15000, refetchOnWindowFocus: false } } });
 
@@ -118,6 +126,12 @@ function ClerkQueryClientCacheInvalidator() {
 // blank on browsers where the sign-in service loads slowly or is blocked.
 function HomeRedirect() {
   const { isLoaded, isSignedIn } = useAuth();
+  useEffect(() => {
+    // Let Clerk start first, then warm the small auth UI chunk while the visitor
+    // reads the homepage so tapping "Get started" needs less network work.
+    const timer = window.setTimeout(() => void loadAuthPages(), 700);
+    return () => window.clearTimeout(timer);
+  }, []);
   if (isLoaded && isSignedIn) return <Redirect to="/dashboard" />;
   return <Home />;
 }
@@ -140,6 +154,14 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+function RouteLoading() {
+  return (
+    <div className="grid min-h-[45vh] place-items-center px-4 text-sm text-muted-foreground" role="status">
+      Loading page…
+    </div>
+  );
+}
+
 function RoutedErrorBoundary({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>;
@@ -150,41 +172,45 @@ function AppRoutes() {
   const isAuth = location.startsWith('/sign-in') || location.startsWith('/sign-up');
   if (isAuth)
     return (
-      <Switch>
-        <Route path="/sign-in/*?" component={SignInPage} />
-        <Route path="/sign-up/*?" component={SignUpPage} />
-      </Switch>
+      <Suspense fallback={<RouteLoading />}>
+        <Switch>
+          <Route path="/sign-in/*?" component={SignInPage} />
+          <Route path="/sign-up/*?" component={SignUpPage} />
+        </Switch>
+      </Suspense>
     );
   return (
     <Shell>
       <ScrollTop />
-      <RoutedErrorBoundary>
-        <Switch>
-          <Route path="/" component={HomeRedirect} />
-          <Route path="/sign-in/*?" component={SignInPage} />
-          <Route path="/sign-up/*?" component={SignUpPage} />
-          <Route path="/lawyers" component={Lawyers} />
-          <Route path="/lawyers/:id" component={LawyerDetail} />
-          <Route path="/dashboard" component={Dashboard} />
-          <Route path="/consultations" component={Consultations} />
-          <Route path="/consultations/:id" component={ConsultationDetail} />
-          <Route path="/documents" component={Documents} />
-          <Route path="/documents/:id" component={DocumentEditor} />
-          <Route path="/templates" component={Templates} />
-          <Route path="/for-lawyers" component={ForLawyers} />
-          <Route path="/lawyer/profile" component={LawyerProfilePage} />
-          <Route path="/plans" component={Plans} />
-          <Route path="/settings" component={Settings} />
-          <Route path="/notifications" component={Notifications} />
-          <Route path="/grievances" component={Grievances} />
-          <Route path="/admin" component={Admin} />
-          <Route path="/privacy">{() => <Policy path="/privacy" />}</Route>
-          <Route path="/disclaimer">{() => <Policy path="/disclaimer" />}</Route>
-          <Route path="/terms">{() => <Policy path="/terms" />}</Route>
-          <Route path="/refund-policy">{() => <Policy path="/refund-policy" />}</Route>
-          <Route component={NotFound} />
-        </Switch>
-      </RoutedErrorBoundary>
+      <Suspense fallback={<RouteLoading />}>
+        <RoutedErrorBoundary>
+          <Switch>
+            <Route path="/" component={HomeRedirect} />
+            <Route path="/sign-in/*?" component={SignInPage} />
+            <Route path="/sign-up/*?" component={SignUpPage} />
+            <Route path="/lawyers" component={Lawyers} />
+            <Route path="/lawyers/:id" component={LawyerDetail} />
+            <Route path="/dashboard" component={Dashboard} />
+            <Route path="/consultations" component={Consultations} />
+            <Route path="/consultations/:id" component={ConsultationDetail} />
+            <Route path="/documents" component={Documents} />
+            <Route path="/documents/:id" component={DocumentEditor} />
+            <Route path="/templates" component={Templates} />
+            <Route path="/for-lawyers" component={ForLawyers} />
+            <Route path="/lawyer/profile" component={LawyerProfilePage} />
+            <Route path="/plans" component={Plans} />
+            <Route path="/settings" component={Settings} />
+            <Route path="/notifications" component={Notifications} />
+            <Route path="/grievances" component={Grievances} />
+            <Route path="/admin" component={Admin} />
+            <Route path="/privacy">{() => <Policy path="/privacy" />}</Route>
+            <Route path="/disclaimer">{() => <Policy path="/disclaimer" />}</Route>
+            <Route path="/terms">{() => <Policy path="/terms" />}</Route>
+            <Route path="/refund-policy">{() => <Policy path="/refund-policy" />}</Route>
+            <Route component={NotFound} />
+          </Switch>
+        </RoutedErrorBoundary>
+      </Suspense>
     </Shell>
   );
 }
