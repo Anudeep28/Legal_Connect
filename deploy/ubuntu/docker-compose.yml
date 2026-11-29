@@ -9,6 +9,7 @@ services:
     image: consultwithlawyer:local
     init: true
     restart: unless-stopped
+    mem_limit: 768m
     env_file:
       - ${APP_ENV_FILE:-/etc/consultwithlawyer/app.env}
     environment:

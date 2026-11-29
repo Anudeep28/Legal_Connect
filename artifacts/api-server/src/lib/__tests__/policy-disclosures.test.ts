@@ -198,7 +198,12 @@ test("signed-out visitors can open every policy from the footer or directly", ()
   }
 
   assert.match(simplePagesSource, /let content = policies\[p\.key\]/);
-  assert.match(simplePagesSource, /<PageHeader\s+eyebrow="Policies"\s+title={p\.title}/);
+  // The policy header is JSX and may be reformatted across lines, so assert on the
+  // semantic pieces (Policies eyebrow + title bound to the active policy) rather
+  // than an exact single-line layout.
+  assert.match(simplePagesSource, /eyebrow="Policies"/);
+  assert.match(simplePagesSource, /title=\{p\.title\}/);
+  assert.match(simplePagesSource, /<PageHeader[\s\S]{0,400}?eyebrow="Policies"[\s\S]{0,400}?title=\{p\.title\}/);
 });
 
 test("policy routes respect the configured artifact base path", () => {
