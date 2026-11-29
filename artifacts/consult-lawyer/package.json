@@ -90,6 +90,6 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "twilio-video": "^2.36.1"
+    "livekit-client": "2.25.0"
   }
 }
