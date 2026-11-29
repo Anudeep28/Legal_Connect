@@ -143,7 +143,8 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
         });
       };
       const detach = (track: RemoteTrack) => {
-        track.detach().forEach((element) => element.remove());
+        if (track.kind === 'data') return;
+        track.detach().forEach((element: HTMLMediaElement) => element.remove());
       };
       const attachParticipant = (participant: RemoteParticipant) => {
         participant.tracks.forEach((p) => { if (p.isSubscribed && p.track) attach(p.track); });

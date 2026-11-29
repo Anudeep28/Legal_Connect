@@ -280,12 +280,14 @@ export async function issueCallAccess(
           }).onConflictDoNothing({ target: callRecordingSessions.roomSid });
         }
       }
-      if (room.recordParticipantsOnConnect !== shouldRecord) {
+      stage = "verify-recording-rules";
+      const { rules } = await client.video.v1.rooms(room.sid).recordingRules.fetch();
+      if (room.recordParticipantsOnConnect || !recordingRulesMatch(rules ?? [], shouldRecord)) {
         stage = "close-recording-room";
         await client.video.v1.rooms(room.sid).update({ status: "completed" });
-        if (room.recordParticipantsOnConnect || shouldRecord)
-          throw new HttpError(503, "The provider room's recording mode did not match both participants' consent. Joining is blocked.");
-        throw new HttpError(503, "Recording is unexpectedly enabled at the provider. Joining is blocked.");
+        throw new HttpError(503, shouldRecord
+          ? "The provider room is not limited to audio-only recording for this consented call. Joining is blocked."
+          : "Recording is unexpectedly enabled at the provider. Joining is blocked.");
       }
       const ttl = Math.max(1, Math.min(300, Math.floor((new Date(c.endsAt).getTime() - Date.now()) / 1000)));
       stage = "sign-token";
@@ -305,6 +307,17 @@ export async function issueCallAccess(
       throw new HttpError(502, failure.message);
     }
   });
+}
+
+type RecordingRule = { type?: string; all?: boolean; publisher?: string; track?: string; kind?: string };
+
+/** Unrecorded rooms must include nothing; recorded rooms may include exactly all audio tracks and no video. */
+export function recordingRulesMatch(rules: RecordingRule[], shouldRecord: boolean) {
+  const includes = rules.filter((rule) => rule.type === "include");
+  if (!shouldRecord) return includes.length === 0;
+  return includes.length === 1
+    && includes[0].kind === "audio"
+    && !includes[0].all && !includes[0].publisher && !includes[0].track;
 }
 
 export async function closeCallRoom(id: string) {

@@ -10,10 +10,6 @@ import {
   policyRevisionHistory,
 } from "../../../../consult-lawyer/src/data/policies.ts";
 
-const policySource = readFileSync(
-  new URL("../../../../consult-lawyer/src/data/policies.ts", import.meta.url),
-  "utf8",
-);
 const appSource = readFileSync(
   new URL("../../../../consult-lawyer/src/App.tsx", import.meta.url),
   "utf8",
@@ -36,10 +32,10 @@ const viteConfigSource = readFileSync(
 );
 
 function readPolicy(name: "terms" | "privacy" | "disclaimer" | "refunds"): string {
-  const pattern = new RegExp(`\\b${name}: \\[\\{[\\s\\S]*?content: \\x60([\\s\\S]*?)\\x60`);
-  const match = policySource.match(pattern);
-  assert.ok(match, `Could not find the ${name} policy template`);
-  return match[1];
+  // Disclosures must hold for the revision users currently see.
+  const content = policies[name];
+  assert.ok(content, `Could not find the ${name} policy`);
+  return content;
 }
 
 const privacy = readPolicy("privacy");
@@ -76,7 +72,7 @@ test("call recording is disclosed as disabled and requires both participants' co
   assert.match(privacy, /Call recording is disabled by default/i);
   assert.match(privacy, /Twilio may process your phone number for verification and carry live audio and camera video/i);
   assert.match(privacy, /recording rules save audio tracks only and exclude video tracks/i);
-  assert.match(privacy, /ElevenLabs may process those audio tracks to produce a transcript/i);
+  assert.match(privacy, /ElevenLabs may process recorded audio to produce a transcript/i);
   assert.match(privacy, /must not be enabled until the configured provider terms and applicable legal requirements have been reviewed/i);
   assert.match(privacy, /recording session is 24 hours old/i);
   assert.match(privacy, /failed deletion requests are retried/i);
@@ -113,7 +109,9 @@ test("policy revisions carry dates, review status, and retained wording", () => 
     }
   }
 
-  const approved = getCurrentPolicyRevision("terms")!;
+  const approved = policyRevisionHistory.terms.find((revision) => revision.reviewStatus === "approved")!;
+  assert.ok(approved, "terms should retain an approved revision");
+  assert.equal(getCurrentPolicyRevision("terms")?.revisionId, policyRevisionHistory.terms.at(-1)?.revisionId);
   assert.equal(getPolicyReviewStatus(approved, true), "approved");
   assert.equal(getPolicyReviewStatus(approved, false), "pending-review", "a missing counsel record must not show approval");
   assert.equal(
@@ -196,7 +194,7 @@ test("signed-out visitors can open every policy from the footer or directly", ()
   }
 
   assert.match(simplePagesSource, /let content = policies\[p\.key\]/);
-  assert.match(simplePagesSource, /<PageHeader eyebrow="Policies" title={p\.title}/);
+  assert.match(simplePagesSource, /<PageHeader\s+eyebrow="Policies"\s+title={p\.title}/);
 });
 
 test("policy routes respect the configured artifact base path", () => {

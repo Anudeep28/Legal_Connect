@@ -29,3 +29,8 @@ For call-to-document work the owner chose “Opt-in post-call transcript” and 
 **Why:** Building the capability and revising disclosures are not permission to start recording real consultations.
 
 **How to apply:** Preserve default-off recording until separately authorized. Keep transcript review and explicit lawyer-controlled document delivery; validate a controlled provider call before claiming live readiness.
+
+## Video calls with audio-only recording (decided 2026-11-29)
+Owner wants live camera video in consultations, but only audio downloaded from Twilio for transcription.
+**Why:** transcripts need audio only; storing video adds privacy risk and cost.
+**How to apply:** never set `recordParticipantsOnConnect=true` (it records video too). Use Recording Rules that include audio only, and verify the room's rules before issuing a token; fail closed if they differ. Policy wording changes need a new pending-review revision, not in-place edits.

@@ -8,7 +8,7 @@ import { db, pool, accounts, lawyers, consultations, notifications, communicatio
 import { callEligibility, isParticipant, reminderDue, retryAllowed, retryDelay, validPushEndpoint, phoneApproved, HOUR, MINUTE } from "../communication-policy";
 import { callsEnabled, callRecordingEnabled, emailEnabled, phoneVerificationEnabled, pushEnabled } from "../communication-config";
 import { scheduleReminders, queueOutbound, claimDelivery, deliver } from "../communication-worker";
-import { issueCallAccess, saveCallRecordingConsent } from "../consultation-calls";
+import { issueCallAccess, recordingRulesMatch, saveCallRecordingConsent } from "../consultation-calls";
 import { getAiUsage, reserveAiAttempt } from "../ai-usage";
 import { callRecordingSessions, callRecordingTracks } from "@workspace/db";
 import { reconcileCallRecordingSessions, processCallRecordingQueue, CALL_AUDIO_RETENTION_MS } from "../call-recordings";
@@ -199,7 +199,8 @@ test("Twilio room tokens are restricted to participants and record explicit cons
       assert.equal(body.RecordingRules, undefined);
       assert.equal(String(body.MaxParticipants), "2"); return true;
     })
-    .reply(201, { sid: roomSid, unique_name: "synthetic-room", status: "in-progress", record_participants_on_connect: false });
+    .reply(201, { sid: roomSid, unique_name: "synthetic-room", status: "in-progress", record_participants_on_connect: false })
+    .get(`/v1/Rooms/${roomSid}/RecordingRules`).reply(200, { room_sid: roomSid, rules: [{ type: "exclude", all: true }] });
   const access = await issueCallAccess(await account(clientId), c.id, { hasTranscriptionConnection: async () => true });
   assert.equal(access.room, roomSid); assert.equal(access.recordingEnabled, false);
   const payload = JSON.parse(Buffer.from(access.token.split(".")[1], "base64url").toString());
@@ -235,7 +236,8 @@ test("record-enabled rooms require both per-consultation choices; withdrawal clo
       assert.deepEqual(JSON.parse(String(body.RecordingRules)), [{ type: "include", kind: "audio" }]);
       return true;
     })
-    .reply(201, { sid: roomSid, unique_name: "recording-room", status: "in-progress", record_participants_on_connect: false, audio_only: false });
+    .reply(201, { sid: roomSid, unique_name: "recording-room", status: "in-progress", record_participants_on_connect: false, audio_only: false })
+    .get(`/v1/Rooms/${roomSid}/RecordingRules`).reply(200, { room_sid: roomSid, rules: [{ type: "include", kind: "audio" }] });
   const access = await issueCallAccess(await account(clientId), c.id, { hasTranscriptionConnection: async () => true });
   assert.equal(access.recordingEnabled, true);
   assert.ok(createRoom.isDone());
@@ -373,10 +375,40 @@ test("a decline locks the consultation to an unrecorded room", async () => {
   const roomSid = `RM${"5".repeat(32)}`;
   const createRoom = nock("https://video.twilio.com")
     .post("/v1/Rooms", (body) => String(body.RecordParticipantsOnConnect) === "false")
-    .reply(201, { sid: roomSid, unique_name: "unrecorded-room", status: "in-progress", record_participants_on_connect: false });
+    .reply(201, { sid: roomSid, unique_name: "unrecorded-room", status: "in-progress", record_participants_on_connect: false })
+    .get(`/v1/Rooms/${roomSid}/RecordingRules`).reply(200, { room_sid: roomSid, rules: [] });
   const access = await issueCallAccess(await account(lawyerOwnerId), c.id);
   assert.equal(access.recordingEnabled, false);
   assert.ok(createRoom.isDone());
+});
+
+test("recording rules allow only audio tracks for consented calls", () => {
+  assert.equal(recordingRulesMatch([{ type: "include", kind: "audio" }], true), true);
+  assert.equal(recordingRulesMatch([{ type: "include", all: true }], true), false);
+  assert.equal(recordingRulesMatch([{ type: "include", kind: "video" }], true), false);
+  assert.equal(recordingRulesMatch([{ type: "include", kind: "audio" }, { type: "include", kind: "video" }], true), false);
+  assert.equal(recordingRulesMatch([], true), false);
+  assert.equal(recordingRulesMatch([], false), true);
+  assert.equal(recordingRulesMatch([{ type: "include", kind: "audio" }], false), false);
+});
+
+test("a consented call is blocked when Twilio would record video", async () => {
+  process.env.TWILIO_CALLS_ENABLED = "true";
+  process.env.TWILIO_CALL_RECORDING_ENABLED = "true";
+  const c = await consultation(5 * MINUTE);
+  await saveCallRecordingConsent(await account(clientId), c.id, true);
+  await saveCallRecordingConsent(await account(lawyerOwnerId), c.id, true);
+  const roomSid = `RM${"6".repeat(32)}`;
+  const provider = nock("https://video.twilio.com")
+    .post("/v1/Rooms").reply(201, { sid: roomSid, unique_name: "bad-rules-room", status: "in-progress", record_participants_on_connect: false })
+    .get(`/v1/Rooms/${roomSid}/RecordingRules`).reply(200, { room_sid: roomSid, rules: [{ type: "include", all: true }] })
+    .post(`/v1/Rooms/${roomSid}`, (body) => String(body.Status) === "completed").reply(200, { sid: roomSid, status: "completed" });
+  await assert.rejects(
+    issueCallAccess(await account(clientId), c.id, { hasTranscriptionConnection: async () => true }),
+    { status: 503 },
+  );
+  assert.ok(provider.isDone());
+  assert.equal((await db.select().from(callConsents).where(eq(callConsents.consultationId, c.id))).length, 0);
 });
 
 test("competing workers claim distinct jobs and reclaim expired leases", async () => {
