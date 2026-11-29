@@ -8,6 +8,7 @@ import { callRecordingEnabled, emailEnabled, pushEnabled, publicAppUrl } from ".
 import { HOUR, MINUTE, reminderDue, retryAllowed, retryDelay, validPushEndpoint } from "./communication-policy";
 import { closeCallRoom } from "./consultation-calls";
 import { logger } from "./logger";
+import { auditLivekitRoom } from "./livekit-recording-lifecycle";
 
 type Delivery = typeof communicationDeliveries.$inferSelect;
 
@@ -187,7 +188,10 @@ export async function closeExpiredCalls() {
       c.status !== "booked" || c.paymentStatus !== "paid" || new Date(c.endsAt).getTime() <= Date.now() ||
       approval !== "approved" || participants.length !== 2 || participants.some((a) => a.status !== "active")) {
       try { await closeCallRoom(c.id); }
-      catch { logger.warn({ consultationId: c.id }, "Could not close Twilio room; retrying on next worker tick"); }
+      catch { logger.warn({ consultationId: c.id }, "Could not close consultation room; retrying on next worker tick"); }
+    } else if (c.callProvider === "livekit" && c.callRoomSid) {
+      try { await auditLivekitRoom(c.callRoomSid, c.callRecordingMode === "recorded"); }
+      catch { logger.warn({ consultationId: c.id }, "Could not confirm consultation recording safety; retrying"); }
     }
   }
 }

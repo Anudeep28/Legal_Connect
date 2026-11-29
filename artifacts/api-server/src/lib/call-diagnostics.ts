@@ -12,6 +12,6 @@ export function callFailureDetails(error: unknown, stage: CallPreparationStage, 
     && fields.code > 0 ? fields.code : undefined;
   return {
     log: { event: "call_preparation_failed", stage, reference, providerStatus: status, providerCode: code },
-    message: `Call preparation failed at ${stage}.${code ? ` Twilio error code: ${code}.` : ""} Reference: ${reference}. No connection was established. Please share this reference with support.`,
+    message: `Call preparation failed at ${stage}. Reference: ${reference}. No connection was established. Please share this reference with support.`,
   };
 }

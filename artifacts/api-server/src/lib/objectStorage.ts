@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable, Transform } from 'stream';
 import { pipeline } from 'node:stream/promises';
@@ -194,6 +194,23 @@ export class ObjectNotFoundError extends Error {
 }
 
 export class ObjectStorageService {
+  async cleanupStaleCallAudioParts(now = Date.now()) {
+    if (process.env.OBJECT_STORAGE_PROVIDER !== 'local') return;
+    const root = process.env.LOCAL_OBJECT_STORAGE_DIR;
+    if (!root || !path.isAbsolute(root)) return;
+    const dir = path.join(root, 'call-audio');
+    let files: string[];
+    try { files = await readdir(dir); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
+    for (const name of files) {
+      if (!/^[a-f0-9-]{36}(?:\.metadata\.json)?\.[a-f0-9-]{36}\.tmp$/.test(name)) continue;
+      const target = path.join(dir, name);
+      try {
+        const details = await stat(target);
+        if (details.isFile() && details.mtimeMs < now - 24 * 60 * 60_000) await unlink(target);
+      } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    }
+  }
   private readonly local: LocalFilesystemObjectStorageService | null;
 
   constructor() {
@@ -358,8 +375,27 @@ export class ObjectStorageService {
     contentType: string,
     maxBytes: number,
   ): Promise<number> {
-    if (!this.local) throw new Error('Authenticated API uploads are only enabled for local object storage.');
-    return this.local.writeObjectEntityFromStream(objectPath, input, contentType, maxBytes);
+    if (this.local) return this.local.writeObjectEntityFromStream(objectPath, input, contentType, maxBytes);
+    // Internal generated audio uses the same private storage abstraction in
+    // Preview. This does not expose an unauthenticated browser upload endpoint.
+    if (!/^\/objects\/call-audio\/[a-f0-9-]{36}$/.test(objectPath)) throw new ObjectNotFoundError();
+    const { bucketName, objectName } = parseObjectPath(`${this.getPrivateObjectDir()}/${objectPath.slice("/objects/".length)}`);
+    const file = objectStorageClient.bucket(bucketName).file(objectName);
+    let bytes = 0;
+    const limit = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        bytes += chunk.length;
+        callback(bytes > maxBytes ? new ObjectUploadTooLargeError() : null, chunk);
+      },
+    });
+    try {
+      await pipeline(input, limit, file.createWriteStream({ resumable: false, metadata: { contentType } }));
+      if (!bytes) throw new Error("Empty audio.");
+      return bytes;
+    } catch (error) {
+      await file.delete({ ignoreNotFound: true }).catch(() => undefined);
+      throw error;
+    }
   }
 
   async trySetObjectEntityAclPolicy(

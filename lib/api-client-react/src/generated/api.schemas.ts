@@ -590,6 +590,7 @@ export interface CallAvailability {
 
 export interface CallAccess {
   token: string;
+  serverUrl: string;
   room: string;
   expiresAt: string;
   closesAt: string;

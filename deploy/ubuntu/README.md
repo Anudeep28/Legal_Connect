@@ -79,7 +79,7 @@ In the Clerk Dashboard, create or select the production instance and use its pro
 
 The publishable key is included in the browser build; it is not a secret. Keep the Clerk secret key only in `app.env`. Configure the production sign-in redirects and any OAuth provider credentials in Clerk. Production Clerk starts without the development instance's users; migrate those separately if needed. Follow Clerk's [production deployment guide](https://clerk.com/docs/deployments/overview), and add any DNS verification records Clerk explicitly gives you.
 
-The example keeps Twilio calls, call recording, SMS verification, email, and push disabled until their production settings have been configured and tested. Keep recording disabled unless both call participants have given the required consent.
+The example keeps LiveKit video calls, audio-only recording, Twilio SMS verification, email, and push disabled until their production settings have been configured and tested. Follow [the LiveKit cutover guide](LIVEKIT.md) for provider setup, the private local-disk audio relay, and the two-device recording test. Keep recording disabled until current policies have legal approval and the provider test passes; both participants must separately consent.
 
 ## 4. Prepare persistent file storage
 
@@ -149,18 +149,19 @@ Then test production Clerk sign-in, create a test consultation, upload and downl
 
 - Uploaded attachment bytes: `/srv/consultwithlawyer/uploads` on the Ubuntu host.
 - Attachment names, ownership, permissions, and status: PostgreSQL.
-- Twilio recording inventory, consent, transcript words, and processing status: PostgreSQL.
-- Raw Twilio call audio: the current workflow fetches it for transcription and deletes it from Twilio after processing; it is not archived on local disk.
+- LiveKit recording inventory, consent, Egress identifiers, transcript words, and processing status: PostgreSQL (not media bytes).
+- Temporary LiveKit call audio: `/srv/consultwithlawyer/uploads/call-audio`; private audio-only files, deleted after processing/terminal failure or by the 24-hour cleanup worker.
+- Historical Twilio call audio: legacy cleanup still fetches/transcribes and deletes it from Twilio; retain the old credentials until deletion is confirmed.
 - Generated document drafts and deliverable text: PostgreSQL. They are not generated as stored files by this app.
 
-If you later want to retain raw Twilio audio on disk, that is a separate code and retention-policy change. The inventory metadata should remain in PostgreSQL because it is queried and updated as structured records.
+The existing storage adapter and local mount are reused; LiveKit does not require a new bucket. Do not expose `call-audio` as public files or include its short-lived media in long-lived backups unless the reviewed retention policy explicitly permits this.
 
 ## Backups and updates
 
 Back up both PostgreSQL and the uploads directory, and keep encrypted copies off this server. A same-server snapshot is not an off-server backup. For example, make a protected archive of uploads with:
 
 ```sh
-sudo tar -C /srv/consultwithlawyer -czf /var/backups/consultwithlawyer/uploads-$(date +%F-%H%M%S).tar.gz uploads
+sudo tar --exclude='uploads/call-audio' -C /srv/consultwithlawyer -czf /var/backups/consultwithlawyer/uploads-$(date +%F-%H%M%S).tar.gz uploads
 sudo chmod 600 /var/backups/consultwithlawyer/uploads-*.tar.gz
 ```
 

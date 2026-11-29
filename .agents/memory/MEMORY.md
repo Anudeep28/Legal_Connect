@@ -2,10 +2,11 @@
 - [Lawyer presence rollout](lawyer-presence.md) — older lawyer profiles should default to Offline; retain prior data during the additive status migration.
 - [AI usage history](ai-usage-history.md) — preserve plan snapshots with daily request totals; do not infer old plans from a lawyer's current subscription.
 - [Payment policy](payment-policy.md) — owner-selected refund rules and client rights for the separate legal app.
-- [Communication providers](communication-providers.md) — Resend + Twilio; video calls record audio tracks only via Recording Rules, never recordParticipantsOnConnect.
+- [Communication providers](communication-providers.md) — LiveKit Cloud video, mutual-consent audio-only export to Ubuntu-local storage; keep Twilio OTP and legacy cleanup.
 - [External webhook access](external-webhook-access.md) — private Preview may pass in-workspace checks while external callbacks hit Replit login; verify externally.
 - [Production admin access](production-admin-access.md) — resolve the current verified identity; an imported Preview admin row does not authorize production sign-in.
 - [DeepSeek API account](deepseek-api-account.md) — app uses the standard Open Platform account; use its public API terms unless a separate written agreement is supplied.
 - [Cross-instance AI request locks](ai-request-locks.md) — use short PostgreSQL leases with owner tokens; do not hold pooled connections during provider calls.
 - [GitHub sync instructions](github-sync.md) — sync this project's future changes to main without creating branches; preserve the old app until replacement is explicitly approved.
 - [Object storage library version](object-storage-version.md) — keep @google-cloud/storage on v7; v9 breaks metadata reads with Replit's sidecar auth.
+- [HTTP mock callbacks](http-mock-callbacks.md) — Nock 15 reply callbacks use a Fetch Request; older two-argument examples can hang.

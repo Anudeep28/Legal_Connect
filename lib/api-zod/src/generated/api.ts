@@ -143,6 +143,7 @@ export const JoinConsultationCallBody = zod.object({
 
 export const JoinConsultationCallResponse = zod.object({
   "token": zod.string(),
+  "serverUrl": zod.string().url(),
   "room": zod.string(),
   "expiresAt": zod.string(),
   "closesAt": zod.string(),

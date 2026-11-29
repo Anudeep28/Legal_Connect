@@ -30,6 +30,8 @@ export const consultations = pgTable("consultations", {
   fee: integer("fee").notNull(),
   transcript: text("transcript").notNull().default(""),
   callRoomSid: text("call_room_sid"),
+  // Additive cutover: old rooms must never be interpreted as LiveKit room names.
+  callProvider: text("call_provider").$type<"twilio" | "livekit">().notNull().default("twilio"),
   callRecordingMode: text("call_recording_mode").$type<"pending" | "recorded" | "unrecorded">().notNull().default("pending"),
   callRecordingStopPending: boolean("call_recording_stop_pending").notNull().default(false),
   callRecordingLanguageCode: text("call_recording_language_code").notNull().default("auto"),
@@ -87,6 +89,7 @@ export const callRecordingSessions = pgTable("consultation_call_recording_sessio
   id: text("id").primaryKey(),
   consultationId: text("consultation_id").notNull().references(() => consultations.id, { onDelete: "cascade" }),
   roomSid: text("room_sid").notNull(),
+  provider: text("provider").$type<"twilio" | "livekit">().notNull().default("twilio"),
   languageCode: text("language_code").notNull().default("auto"),
   status: text("status").$type<"recording" | "processing" | "ready" | "failed" | "withdrawn">().notNull().default("recording"),
   roomEndedAt: timestamp("room_ended_at", { withTimezone: true, mode: "string" }),

@@ -64,7 +64,16 @@ function AdminWorkspace() {
         <TabsContent value="reviews"><ReviewsTab /></TabsContent>
         <TabsContent value="legal-review"><LegalReviewTab /></TabsContent>
         {legalReviewAccess.data?.canManageGrievances && <TabsContent value="grievances"><GrievancesTab /></TabsContent>}
-        <TabsContent value="call-usage"><AdminTwilioUsage /></TabsContent>
+        <TabsContent value="call-usage">
+          <div className="mb-5 rounded-xl border p-4" data-testid="livekit-usage-notice">
+            <h2 className="font-semibold">LiveKit Cloud video consultations</h2>
+            <p className="mt-2 text-sm text-muted-foreground">New consultations use LiveKit. Check usage, Egress limits, and charges in your LiveKit Cloud project dashboard. The Twilio section below is for legacy usage only; it does not include LiveKit costs. Automatic Twilio video-budget polling is disabled.</p>
+          </div>
+          <details>
+            <summary className="mb-4 cursor-pointer text-sm font-medium">Legacy Twilio usage and settings</summary>
+            <AdminTwilioUsage />
+          </details>
+        </TabsContent>
         {legalReviewAccess.data?.canRecord && <TabsContent value="ai-usage"><AdminAiUsage /></TabsContent>}
       </Tabs>
     </>

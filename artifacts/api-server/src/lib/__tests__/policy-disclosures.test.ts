@@ -62,7 +62,7 @@ test("public privacy and disclaimer disclosures match configured providers", () 
   assert.match(privacy, /If enabled, Twilio may process your phone number/i);
   assert.match(privacy, /Resend may process your email address/i);
   assert.match(privacy, /Browser push uses the applicable browser\/push service/i);
-  assert.match(disclaimer, /Razorpay checkout, Twilio phone verification or video consultations, Resend email, and browser push are available only when their respective features are enabled/i);
+  assert.match(disclaimer, /Razorpay checkout, Twilio phone verification, LiveKit Cloud video consultations, Resend email, and browser push are available only when their respective features are enabled/i);
   assert.match(disclaimer, /only audio tracks are included in the recording and camera video is excluded/i);
 });
 
@@ -71,8 +71,10 @@ test("call recording is disclosed as disabled and requires both participants' co
   assert.match(terms, /If either participant declines, the call may proceed without recording/i);
   assert.match(privacy, /Call recording requires a separate affirmative choice from both the Client and Lawyer for each consultation/i);
   assert.match(privacy, /Call recording is disabled by default/i);
-  assert.match(privacy, /Twilio may process your phone number for verification and carry live audio and camera video/i);
-  assert.match(privacy, /recording rules save audio tracks only and exclude video tracks/i);
+  assert.match(privacy, /Twilio may process your phone number for verification/i);
+  assert.match(privacy, /LiveKit Cloud carries the live video consultation and associated audio/i);
+  assert.match(privacy, /Camera video is not exported or saved by this workflow/i);
+  assert.match(privacy, /private persistent disk through the existing object-storage adapter/i);
   assert.match(privacy, /ElevenLabs may process recorded audio to produce a transcript/i);
   assert.match(privacy, /must not be enabled until the configured provider terms and applicable legal requirements have been reviewed/i);
   assert.match(privacy, /recording session is 24 hours old/i);
@@ -110,7 +112,7 @@ test("policy revisions carry dates, review status, and retained wording", () => 
     }
   }
   assert.equal(policyRevisionHistory.disclaimer[0].reviewStatus, "approved");
-  assert.equal(policyRevisionHistory.disclaimer.at(-1)?.revisionId, "disclaimer-2026-11-29");
+  assert.equal(policyRevisionHistory.disclaimer.at(-1)?.revisionId, "disclaimer-2026-11-30-livekit");
   assert.equal(policyRevisionHistory.disclaimer.at(-1)?.reviewStatus, "pending-review");
 
   const approved = policyRevisionHistory.terms.find((revision) => revision.reviewStatus === "approved")!;
@@ -217,6 +219,8 @@ test("policy routes respect the configured artifact base path", () => {
 
 test("conditional communication disclosures track the actual feature gates", () => {
   const envKeys = [
+    "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET",
+    "LIVEKIT_CALLS_ENABLED", "LIVEKIT_RECORDING_ENABLED", "LIVEKIT_AUDIO_STREAM_SECRET",
     "TWILIO_CALLS_ENABLED",
     "TWILIO_CALL_RECORDING_ENABLED",
     "TWILIO_VERIFY_ENABLED",
@@ -247,6 +251,10 @@ test("conditional communication disclosures track the actual feature gates", () 
     });
 
     Object.assign(process.env, {
+      LIVEKIT_URL: "wss://fixture.livekit.test",
+      LIVEKIT_API_KEY: "synthetic-livekit-key",
+      LIVEKIT_API_SECRET: "synthetic-livekit-secret",
+      LIVEKIT_CALLS_ENABLED: "true",
       TWILIO_CALLS_ENABLED: "true",
       TWILIO_VERIFY_ENABLED: "true",
       TWILIO_ACCOUNT_SID: "ACsynthetic",

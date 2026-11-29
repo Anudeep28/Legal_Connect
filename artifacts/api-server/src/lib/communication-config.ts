@@ -1,8 +1,8 @@
 // Configuration flags describe availability, never successful delivery.
+export const LIVEKIT_RECORDING_CONSENT_VERSION = "call-recording-consent-livekit-v1";
 export function callsEnabled() {
-  return process.env.TWILIO_CALLS_ENABLED === "true" && Boolean(
-    process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN &&
-    process.env.TWILIO_API_KEY_SID && process.env.TWILIO_API_KEY_SECRET,
+  return process.env.LIVEKIT_CALLS_ENABLED === "true" && Boolean(
+    livekitUrl() && process.env.LIVEKIT_API_KEY?.trim() && process.env.LIVEKIT_API_SECRET?.trim(),
   );
 }
 // Usage Records require Account SID + Auth Token; API key credentials are not needed.
@@ -12,11 +12,20 @@ export function twilioUsageLookupConfigured() {
 // Opt-in recording is separately gated and is off unless an operator explicitly
 // enables it after policy, billing and provider-retention review.
 export function callRecordingEnabled() {
-  return process.env.TWILIO_CALL_RECORDING_ENABLED === "true" && callsEnabled() && Boolean(publicAppUrl());
+  return process.env.LIVEKIT_RECORDING_ENABLED === "true" && callsEnabled() &&
+    Boolean(publicAppUrl() && process.env.LIVEKIT_AUDIO_STREAM_SECRET &&
+      process.env.LIVEKIT_AUDIO_STREAM_SECRET.length >= 32);
 }
 export function callRecordingCallbackUrl() {
   const base = publicAppUrl();
-  return base ? `${base}/api/communications/twilio-video-recordings` : null;
+  return base ? `${base}/api/communications/livekit-events` : null;
+}
+export function livekitUrl() {
+  try {
+    const url = new URL(process.env.LIVEKIT_URL || "");
+    return url.protocol === "wss:" && !url.username && !url.password &&
+      url.pathname === "/" && !url.search && !url.hash ? url.origin : null;
+  } catch { return null; }
 }
 export function phoneVerificationEnabled() {
   return process.env.TWILIO_VERIFY_ENABLED === "true" && Boolean(

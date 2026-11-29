@@ -14,6 +14,7 @@ import { twilioClient } from "./consultation-calls";
 import { getLanguageByCode } from "../data/languages";
 import { logger } from "./logger";
 import { recordAiProviderSuccessSafely, reserveAiAttempt } from "./ai-usage";
+import { readLivekitAudio, deleteLivekitAudio, reconcileLivekitRecordings } from "./livekit-recording-lifecycle";
 
 const MAX_RECORDING_BYTES = 100 * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 100_000;
@@ -200,12 +201,13 @@ async function downloadTwilioRecording(recordingSid: string) {
   return readLimited(response, MAX_RECORDING_BYTES);
 }
 
-async function claimTrack(now = Date.now()) {
+async function claimTrack(now = Date.now(), sessionIds?: string[]) {
+  if (sessionIds && !sessionIds.length) return null;
   return db.transaction(async (tx) => {
     const [candidate] = await tx.select({ track: callRecordingTracks, session: callRecordingSessions })
       .from(callRecordingTracks)
       .innerJoin(callRecordingSessions, eq(callRecordingTracks.sessionId, callRecordingSessions.id))
-      .where(and(or(
+      .where(and(sessionIds ? inArray(callRecordingTracks.sessionId, sessionIds) : undefined, or(
         inArray(callRecordingTracks.status, ["transcribed_delete_pending", "failed_delete_pending"]),
         and(eq(callRecordingTracks.status, "queued"), isNotNull(callRecordingSessions.roomEndedAt)),
         and(inArray(callRecordingTracks.status, ["processing", "processing_delete_pending"]),
@@ -309,27 +311,42 @@ async function finishSessionIfReady(sessionId: string) {
     track.detectedLanguage,
     ...track.transcriptWords.map((word) => word.languageCode ?? null),
   ]).filter((language): language is string => Boolean(language)))];
-  await db.update(callRecordingSessions).set({
-    status: "ready",
-    generatedTranscript: transcript,
-    editedTranscript: transcript,
-    detectedLanguages,
-    processingError: "",
-    updatedAt: new Date().toISOString(),
-  }).where(eq(callRecordingSessions.id, sessionId));
+  await db.transaction(async (tx) => {
+    const [c] = await tx.select().from(consultations).where(eq(consultations.id, session.consultationId)).for("update");
+    const [lawyer] = c ? await tx.select().from(lawyers).where(eq(lawyers.id, c.lawyerId)) : [];
+    const choices = await tx.select().from(callRecordingConsents).where(eq(callRecordingConsents.consultationId, session.consultationId));
+    if (!c || c.callRecordingMode !== "recorded" || c.status === "cancelled" ||
+      !choices.some((x) => x.userId === c.userId && x.consent) ||
+      !choices.some((x) => x.userId === lawyer?.ownerId && x.consent)) {
+      await tx.update(callRecordingSessions).set({ status: "withdrawn", processingError: "consent_withdrawn" })
+        .where(eq(callRecordingSessions.id, sessionId));
+      return;
+    }
+    if (session.provider === "livekit" && !["client", "lawyer"].every((speaker) => transcribed.some((x) => x.speaker === speaker))) {
+      await tx.update(callRecordingSessions).set({ status: "failed", processingError: "recording_interrupted" })
+        .where(eq(callRecordingSessions.id, sessionId));
+      return;
+    }
+    await tx.update(callRecordingSessions).set({
+      status: "ready", generatedTranscript: transcript, editedTranscript: transcript, detectedLanguages,
+      processingError: "", updatedAt: new Date().toISOString(),
+    }).where(eq(callRecordingSessions.id, sessionId));
+  });
 }
 
 export async function processCallRecordingQueue(
   limit = 5,
-  options: { transcribe?: typeof transcribeCallTrackWithElevenLabs } = {},
+  options: { transcribe?: typeof transcribeCallTrackWithElevenLabs; sessionIds?: string[] } = {},
 ) {
   for (let count = 0; count < limit; count++) {
-    const claimed = await claimTrack();
+    const claimed = await claimTrack(Date.now(), options.sessionIds);
     if (!claimed) return;
     const { track, session } = claimed;
+    const deleteRawAudio = () => session.provider === "livekit"
+      ? deleteLivekitAudio(track.recordingSid) : removeTwilioRecording(track.recordingSid);
     if (claimed.action === "delete" && claimed.deleteStatus) {
       try {
-        await removeTwilioRecording(track.recordingSid);
+        await deleteRawAudio();
         const status = claimed.deleteStatus === "transcribed_delete_pending" ? "transcribed" : "failed";
         await db.update(callRecordingTracks).set({
           status,
@@ -374,7 +391,9 @@ export async function processCallRecordingQueue(
         continue;
       }
 
-      const recording = await twilioClient().video.v1.recordings(track.recordingSid).fetch();
+      const recording = session.provider === "livekit"
+        ? { status: "completed", offset: track.mediaOffsetMs, duration: track.durationSeconds }
+        : await twilioClient().video.v1.recordings(track.recordingSid).fetch();
       if (recording.status !== "completed") {
         await db.update(callRecordingTracks).set({ status: "queued", updatedAt: new Date().toISOString() })
           .where(eq(callRecordingTracks.id, track.id));
@@ -385,7 +404,9 @@ export async function processCallRecordingQueue(
           const lawyerOwnerId = lawyer?.ownerId;
           if (!lawyerOwnerId) throw new Error("lawyer_owner_missing");
           await reserveAiAttempt(lawyerOwnerId, "transcription");
-          const raw = await downloadTwilioRecording(track.recordingSid);
+          const raw = session.provider === "livekit"
+            ? (await readLivekitAudio(track.recordingSid)).buffer
+            : await downloadTwilioRecording(track.recordingSid);
           const compatible = await ensureCompatibleAudio(raw);
           if (compatible.buffer.length > MAX_RECORDING_BYTES) throw new Error("recording_too_large");
           const secondaryLanguageCodes = ["en", "mr"].filter((code) => code !== session.languageCode);
@@ -426,7 +447,7 @@ export async function processCallRecordingQueue(
             }).where(eq(callRecordingTracks.id, track.id));
           });
         },
-        () => removeTwilioRecording(track.recordingSid),
+        deleteRawAudio,
       );
       if (!processed.deletePending) {
         await db.update(callRecordingTracks).set({
@@ -476,8 +497,11 @@ export async function transcribePersistThenDelete<T>(
 
 // Callbacks can arrive out of order or be missed. A completed-room inventory is
 // required before declaring a transcript complete, and also recovers missed media.
-export async function reconcileCallRecordingSessions(now = Date.now()) {
+export async function reconcileCallRecordingSessions(now = Date.now(), sessionIds?: string[]) {
+  if (sessionIds && !sessionIds.length) return;
   const sessions = await db.select().from(callRecordingSessions).where(and(
+    eq(callRecordingSessions.provider, "twilio"),
+    sessionIds ? inArray(callRecordingSessions.id, sessionIds) : undefined,
     eq(callRecordingSessions.inventoryComplete, false),
     lte(callRecordingSessions.updatedAt, new Date(now - 60_000).toISOString()),
   )).orderBy(callRecordingSessions.updatedAt).limit(5);
@@ -557,7 +581,13 @@ export async function callRecordingTick() {
   workerRunning = true;
   try {
     await reconcileCallRecordingSessions();
+    await reconcileLivekitRecordings();
     await processCallRecordingQueue(1);
+    const finished = await db.select({ id: callRecordingSessions.id }).from(callRecordingSessions).where(and(
+      eq(callRecordingSessions.provider, "livekit"), eq(callRecordingSessions.inventoryComplete, true),
+      inArray(callRecordingSessions.status, ["recording", "processing"]),
+    )).limit(10);
+    for (const session of finished) await finishSessionIfReady(session.id);
   } catch {
     logger.error("Call recording worker failed; saved work will be retried");
   } finally {

@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
 import twilio from "twilio";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, consultations, lawyers, accounts, callConsents, callRecordingConsents, callRecordingSessions } from "@workspace/db";
+import { db, consultations, lawyers, accounts, callConsents, callRecordingConsents, callRecordingSessions, livekitAudioCaptures } from "@workspace/db";
 import { HttpError, type Account } from "../middlewares/access";
-import { callsEnabled, callRecordingEnabled, callRecordingCallbackUrl, twilioUsageLookupConfigured } from "./communication-config";
+import { callsEnabled, callRecordingEnabled, callRecordingCallbackUrl, twilioUsageLookupConfigured, livekitUrl, LIVEKIT_RECORDING_CONSENT_VERSION } from "./communication-config";
 import { callEligibility, isParticipant } from "./communication-policy";
 import { callFailureDetails, type CallPreparationStage } from "./call-diagnostics";
 import { hasElevenLabsConnection } from "./ai-providers";
 import { supportedLanguages } from "../data/languages";
 import { logger } from "./logger";
+import { livekitRooms, livekitJoinToken, providerNotFound } from "./livekit-provider";
+import { auditLivekitRoom } from "./livekit-recording-lifecycle";
+import { stopActiveAudio } from "./livekit-audio-receiver";
 
 export function twilioClient() {
   return twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN, { timeout: 10_000, autoRetry: false });
@@ -114,9 +117,9 @@ async function recordingConsentState(account: Account, consultationId: string, m
   const rows = await db.select().from(callRecordingConsents).where(eq(callRecordingConsents.consultationId, consultationId));
   return {
     enabled: true,
-    mode,
-    myConsent: rows.find((row) => row.userId === account.id)?.consent ?? null,
-    otherConsent: rows.find((row) => row.userId === otherId)?.consent ?? null,
+    mode: mode === "recorded" && c.callProvider !== "livekit" && !c.callRoomSid ? "pending" as const : mode,
+    myConsent: rows.find((row) => row.userId === account.id && row.policyVersion === LIVEKIT_RECORDING_CONSENT_VERSION)?.consent ?? null,
+    otherConsent: rows.find((row) => row.userId === otherId && row.policyVersion === LIVEKIT_RECORDING_CONSENT_VERSION)?.consent ?? null,
   };
 }
 
@@ -142,21 +145,22 @@ export async function saveCallRecordingConsent(account: Account, consultationId:
     if (!lawyer || !isParticipant(account, { userId: c.userId, lawyerOwnerId: lawyer.ownerId }))
       throw new HttpError(403, "Only the client and assigned lawyer can choose call recording.");
     if (consent) {
+      if (c.callRoomSid && c.callProvider !== "livekit") throw new HttpError(409, "Close the legacy room before choosing LiveKit recording.");
       const eligibility = callEligibility(c, callsEnabled());
       if (!eligibility.canJoin) throw new HttpError(409, eligibility.reason);
     }
     if (c.callRecordingMode === "unrecorded" && consent)
       throw new HttpError(409, "This consultation is set to continue without recording.");
-    if (c.callRecordingMode === "recorded" && consent)
+    if (c.callRecordingMode === "recorded" && c.callProvider === "livekit" && consent)
       return c.callRecordingMode;
 
     const now = new Date().toISOString();
     await tx.insert(callRecordingConsents).values({
       id: randomUUID(), consultationId, userId: account.id, consent,
-      policyVersion: "call-recording-consent-v1", createdAt: now, updatedAt: now,
+      policyVersion: LIVEKIT_RECORDING_CONSENT_VERSION, createdAt: now, updatedAt: now,
     }).onConflictDoUpdate({
       target: [callRecordingConsents.consultationId, callRecordingConsents.userId],
-      set: { consent, policyVersion: "call-recording-consent-v1", updatedAt: now },
+      set: { consent, policyVersion: LIVEKIT_RECORDING_CONSENT_VERSION, updatedAt: now },
     });
 
     if (!consent) {
@@ -167,6 +171,10 @@ export async function saveCallRecordingConsent(account: Account, consultationId:
       }).where(eq(consultations.id, consultationId));
       return "unrecorded" as const;
     }
+    if (c.callProvider !== "livekit" && !c.callRoomSid && c.callRecordingMode === "recorded") {
+      await tx.update(consultations).set({ callRecordingMode: "pending" }).where(eq(consultations.id, consultationId));
+      return "pending" as const;
+    }
     return c.callRecordingMode;
   });
 
@@ -174,7 +182,7 @@ export async function saveCallRecordingConsent(account: Account, consultationId:
     try {
       await closeCallRoom(consultationId);
     } catch {
-      throw new HttpError(503, "Your withdrawal was saved and the call was disconnected. Twilio room closure is being retried.");
+      throw new HttpError(503, "Your withdrawal was saved. Provider room closure is being retried; do not rejoin until it is confirmed.");
     }
   }
   return recordingConsentState(account, consultationId, mode);
@@ -203,13 +211,15 @@ export async function issueCallAccess(
   id: string,
   options: { hasTranscriptionConnection?: () => Promise<boolean> } = {},
 ) {
-  if (!callsEnabled()) throw new HttpError(503, "Twilio calling is not configured. No call was placed.");
+  if (!callsEnabled()) throw new HttpError(503, "LiveKit calling is not configured. No call was placed.");
   const hasTranscriptionConnection = options.hasTranscriptionConnection ?? hasElevenLabsConnection;
   return db.transaction(async (tx) => {
     // Serialize room creation against acceptance/cancellation and concurrent joins.
     const [c] = await tx.select().from(consultations).where(eq(consultations.id, id)).for("update");
     if (!c) throw new HttpError(404, "Consultation not found.");
     if (c.callRecordingStopPending) throw new HttpError(409, "Recording is being stopped. Please wait before rejoining.");
+    if (c.callRoomSid && c.callProvider !== "livekit")
+      throw new HttpError(409, "A legacy consultation room must be closed before joining LiveKit.");
     const [lawyer] = await tx.select().from(lawyers).where(eq(lawyers.id, c.lawyerId));
     if (!lawyer || !isParticipant(account, { userId: c.userId, lawyerOwnerId: lawyer.ownerId }))
       throw new HttpError(403, "Only the client and assigned lawyer can join this call.");
@@ -221,9 +231,10 @@ export async function issueCallAccess(
     let shouldRecord = false;
     if (callRecordingEnabled()) {
       const choices = await tx.select().from(callRecordingConsents).where(eq(callRecordingConsents.consultationId, id));
-      const clientChoice = choices.find((choice) => choice.userId === c.userId)?.consent;
-      const lawyerChoice = choices.find((choice) => choice.userId === lawyer.ownerId)?.consent;
-      if (c.callRecordingMode === "pending") {
+      const clientChoice = choices.find((choice) => choice.userId === c.userId && choice.policyVersion === LIVEKIT_RECORDING_CONSENT_VERSION)?.consent;
+      const lawyerChoice = choices.find((choice) => choice.userId === lawyer.ownerId && choice.policyVersion === LIVEKIT_RECORDING_CONSENT_VERSION)?.consent;
+      const mode = c.callRecordingMode === "recorded" && c.callProvider !== "livekit" && !c.callRoomSid ? "pending" : c.callRecordingMode;
+      if (mode === "pending") {
         if (clientChoice === true && lawyerChoice === true) {
           if (!callRecordingCallbackUrl()) throw new HttpError(503, "Secure recording callbacks are not configured. The call remains unrecorded.");
           if (!await hasTranscriptionConnection()) throw new HttpError(503, "ElevenLabs transcription is unavailable. No recording call was started.");
@@ -249,57 +260,38 @@ export async function issueCallAccess(
     }
     let stage: CallPreparationStage = "initialize-client";
     try {
-      const client = twilioClient();
+      const client = livekitRooms();
       stage = "fetch-room";
-      let room = c.callRoomSid ? await client.video.v1.rooms(c.callRoomSid).fetch() : null;
-      if (!room || room.status === "completed") {
+      let room = c.callRoomSid ? (await client.listRooms([c.callRoomSid]))[0] : null;
+      if (!room) {
         // A unique name per attempt prevents public room links and client-created room names.
         stage = "create-room";
-        room = await client.video.v1.rooms.create({
-          uniqueName: `consultation-${randomUUID()}`, type: "group",
-          maxParticipants: 2,
-          audioOnly: false,
-          recordParticipantsOnConnect: false,
-          ...(shouldRecord ? {
-            // Room recordings are track-based: include audio only, never camera video.
-            recordingRules: [{ type: "include", kind: "audio" }],
-            statusCallback: callRecordingCallbackUrl()!,
-            statusCallbackMethod: "POST" as const,
-          } : {}),
-          maxParticipantDuration: Math.max(1, Math.ceil((new Date(c.endsAt).getTime() - Date.now()) / 1000)),
-          emptyRoomTimeout: 5, unusedRoomTimeout: 5,
+        room = await client.createRoom({
+          name: `consultation-${randomUUID()}`, maxParticipants: 2,
+          emptyTimeout: 300, departureTimeout: 30,
+          // Do not configure auto-egress: microphone exports start server-side
+          // only after the consented participant publishes that audio track.
         });
         stage = "save-room";
-        await tx.update(consultations).set({ callRoomSid: room.sid }).where(eq(consultations.id, id));
+        await tx.update(consultations).set({ callRoomSid: room.name, callProvider: "livekit" }).where(eq(consultations.id, id));
         if (shouldRecord) {
           await tx.insert(callRecordingSessions).values({
             id: randomUUID(),
             consultationId: id,
-            roomSid: room.sid,
+            roomSid: room.name,
+            provider: "livekit",
             languageCode: c.callRecordingLanguageCode || "auto",
           }).onConflictDoNothing({ target: callRecordingSessions.roomSid });
         }
       }
       stage = "verify-recording-rules";
-      const { rules } = await client.video.v1.rooms(room.sid).recordingRules.fetch();
-      if (room.recordParticipantsOnConnect || !recordingRulesMatch(rules ?? [], shouldRecord)) {
-        stage = "close-recording-room";
-        await client.video.v1.rooms(room.sid).update({ status: "completed" });
-        throw new HttpError(503, shouldRecord
-          ? "The provider room is not limited to audio-only recording for this consented call. Joining is blocked."
-          : "Recording is unexpectedly enabled at the provider. Joining is blocked.");
-      }
+      await auditLivekitRoom(room.name, shouldRecord);
       const ttl = Math.max(1, Math.min(300, Math.floor((new Date(c.endsAt).getTime() - Date.now()) / 1000)));
       stage = "sign-token";
-      const token = new twilio.jwt.AccessToken(
-        process.env.TWILIO_ACCOUNT_SID!, process.env.TWILIO_API_KEY_SID!, process.env.TWILIO_API_KEY_SECRET!,
-        { identity: account.id, ttl },
-      );
-      token.addGrant(new twilio.jwt.AccessToken.VideoGrant({ room: room.sid }));
-      const signedToken = token.toJwt();
+      const signedToken = await livekitJoinToken(account.id, room.name, ttl);
       stage = "save-consent";
       await tx.insert(callConsents).values({ id: randomUUID(), consultationId: id, userId: account.id });
-      return { token: signedToken, room: room.sid, expiresAt: new Date(Date.now() + ttl * 1000).toISOString(), closesAt: c.endsAt, recordingEnabled: shouldRecord };
+      return { token: signedToken, serverUrl: livekitUrl()!, room: room.name, expiresAt: new Date(Date.now() + ttl * 1000).toISOString(), closesAt: c.endsAt, recordingEnabled: shouldRecord };
     } catch (error) {
       if (error instanceof HttpError) throw error;
       const failure = callFailureDetails(error, stage, randomUUID());
@@ -326,8 +318,20 @@ export async function closeCallRoom(id: string) {
     await db.update(consultations).set({ callRecordingStopPending: false }).where(eq(consultations.id, id));
     return;
   }
-  try { await twilioClient().video.v1.rooms(c.callRoomSid).update({ status: "completed" }); }
-  catch (error) { if ((error as { status?: number }).status !== 404) throw error; }
+  if (c.callProvider === "livekit") {
+    const captures = await db.select({ id: livekitAudioCaptures.id }).from(livekitAudioCaptures)
+      .innerJoin(callRecordingSessions, eq(livekitAudioCaptures.sessionId, callRecordingSessions.id))
+      .where(eq(callRecordingSessions.roomSid, c.callRoomSid));
+    if (c.callRecordingMode !== "recorded") stopActiveAudio(captures.map((x) => x.id));
+    try { await livekitRooms().deleteRoom(c.callRoomSid); }
+    catch (error) { if (!providerNotFound(error)) throw error; }
+    await db.update(callRecordingSessions).set({ roomEndedAt: new Date().toISOString() })
+      .where(eq(callRecordingSessions.roomSid, c.callRoomSid));
+  } else {
+    // Retain cleanup for Twilio rooms created before the migration.
+    try { await twilioClient().video.v1.rooms(c.callRoomSid).update({ status: "completed" }); }
+    catch (error) { if ((error as { status?: number }).status !== 404) throw error; }
+  }
   await db.update(consultations).set({ callRoomSid: null }).where(
     and(eq(consultations.id, id), eq(consultations.callRoomSid, c.callRoomSid)),
   );

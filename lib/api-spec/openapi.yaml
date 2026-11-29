@@ -1544,9 +1544,10 @@ components:
         closesAt: { type: string }
     CallAccess:
       type: object
-      required: [token, room, expiresAt, closesAt, recordingEnabled]
+      required: [token, serverUrl, room, expiresAt, closesAt, recordingEnabled]
       properties:
         token: { type: string }
+        serverUrl: { type: string, format: uri }
         room: { type: string }
         expiresAt: { type: string }
         closesAt: { type: string }

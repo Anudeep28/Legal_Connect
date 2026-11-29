@@ -10,7 +10,7 @@ export function callEligibility(
   const opensAt = new Date(new Date(c.startsAt).getTime() - 10 * MINUTE).toISOString();
   const closesAt = c.endsAt;
   let reason = "";
-  if (!enabled) reason = "Twilio calling is not configured. No call can be placed.";
+  if (!enabled) reason = "LiveKit calling is not configured. No call can be placed.";
   else if (c.mode !== "call") reason = "This is a chat consultation.";
   else if (c.demo) reason = "Illustrative profiles cannot join real calls.";
   else if (c.status !== "booked" || c.paymentStatus !== "paid") reason = "A paid consultation accepted by the lawyer is required.";

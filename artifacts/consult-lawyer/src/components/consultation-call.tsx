@@ -5,15 +5,14 @@ import {
   useUpdateCallRecordingLanguage,
   getGetConsultationCallQueryKey, type Consultation,
 } from '@workspace/api-client-react';
-import type { Room, RemoteTrack, RemoteParticipant } from 'twilio-video';
+import type { Room, RemoteTrack } from 'livekit-client';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { errMsg, fmtDateTime } from '@/lib/format';
 
 function stopRoom(room: Room) {
-  room.localParticipant.audioTracks.forEach((publication) => publication.track.stop());
-  room.localParticipant.videoTracks.forEach((publication) => publication.track.stop());
-  room.disconnect();
+  room.localParticipant.trackPublications.forEach((publication) => publication.track?.stop());
+  void room.disconnect(true);
 }
 
 export function ConsultationCall({ consultation, asLawyer }: { consultation: Consultation; asLawyer: boolean }) {
@@ -100,22 +99,15 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       }
       const access = await join.mutateAsync({ id: c.id, data: { microphoneConsent: true, recordingDisclosureAcknowledged: true } });
       if (attempt !== generation.current) return;
-      const { connect } = await import('twilio-video');
+      const { Room: LiveKitRoom, RoomEvent } = await import('livekit-client');
       if (attempt !== generation.current) return;
-      setState('Connecting to Twilio Video…');
-      const room = await connect(access.token, {
-        name: access.room,
-        audio: true,
-        video: { width: 640, height: 480, frameRate: 24 },
+      setState('Connecting to LiveKit…');
+      const room = new LiveKitRoom({
+        adaptiveStream: true, dynacast: true,
+        audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+        videoCaptureDefaults: { resolution: { width: 640, height: 480, frameRate: 24 } },
       });
       createdRoom = room;
-      if (attempt !== generation.current) { stopRoom(room); return; }
-      if (room.isRecording !== access.recordingEnabled) {
-        stopRoom(room);
-        if (room.isRecording && !access.recordingEnabled)
-          await recordingConsentMutation.mutateAsync({ id: c.id, data: { consent: false, stopCall: true } });
-        throw new Error('The provider recording status did not match the saved consent. The call was disconnected.');
-      }
       roomRef.current = room;
       const attach = (track: RemoteTrack) => {
         if (track.kind === 'audio') {
@@ -133,7 +125,9 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
         }
       };
       const attachLocalVideo = () => {
-        room.localParticipant.videoTracks.forEach(({ track }) => {
+        room.localParticipant.videoTrackPublications.forEach(({ track }) => {
+          if (!track) return;
+          track.detach().forEach((element) => element.remove());
           const video = track.attach() as HTMLVideoElement;
           video.autoplay = true;
           video.playsInline = true;
@@ -143,33 +137,29 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
         });
       };
       const detach = (track: RemoteTrack) => {
-        if (track.kind === 'data') return;
         track.detach().forEach((element: HTMLMediaElement) => element.remove());
       };
-      const attachParticipant = (participant: RemoteParticipant) => {
-        participant.tracks.forEach((p) => { if (p.isSubscribed && p.track) attach(p.track); });
-      };
-      room.participants.forEach(attachParticipant);
-      attachLocalVideo();
-      room.on('trackSubscribed', attach);
-      room.on('trackUnsubscribed', detach);
-      room.on('participantConnected', () => setState('Connected — both participants have joined'));
-      room.on('participantDisconnected', () => setState('Connected — waiting for the other participant'));
-      room.on('reconnecting', () => setState('Connection interrupted — reconnecting…'));
-      room.on('reconnected', () => setState(room.participants.size ? 'Connected — both participants have joined' : 'Connected — waiting for the other participant'));
-      room.on('recordingStarted', () => {
+      room.on(RoomEvent.TrackSubscribed, attach);
+      room.on(RoomEvent.TrackUnsubscribed, detach);
+      room.on(RoomEvent.LocalTrackPublished, attachLocalVideo);
+      room.on(RoomEvent.ParticipantConnected, () => setState('Connected — both participants have joined'));
+      room.on(RoomEvent.ParticipantDisconnected, () => setState('Connected — waiting for the other participant'));
+      room.on(RoomEvent.Reconnecting, () => setState('Connection interrupted — reconnecting…'));
+      room.on(RoomEvent.Reconnected, () => setState(room.remoteParticipants.size ? 'Connected — both participants have joined' : 'Connected — waiting for the other participant'));
+      const checkRecording = (recording: boolean) => {
+        if (!recording) return;
         if (access.recordingEnabled) {
-          setState('Recording is active with both participants’ consent.');
+          setState('Audio-only recording is active with both participants’ consent.');
           return;
         }
         setError('Unexpected recording was detected. The call is being stopped.');
         void recordingConsentMutation.mutateAsync({ id: c.id, data: { consent: false, stopCall: true } })
           .catch(() => setError('Unexpected recording was detected. The provider is retrying room closure.'));
         leave();
-      });
-      room.on('disconnected', (_room, failure) => {
-        room.localParticipant.audioTracks.forEach((p) => p.track.stop());
-        room.localParticipant.videoTracks.forEach((p) => p.track.stop());
+      };
+      room.on(RoomEvent.RecordingStatusChanged, checkRecording);
+      room.on(RoomEvent.Disconnected, () => {
+        room.localParticipant.trackPublications.forEach((p) => p.track?.stop());
         if (roomRef.current === room) {
           roomRef.current = null;
           audioRef.current?.replaceChildren();
@@ -177,11 +167,19 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
           remoteVideoRef.current?.replaceChildren();
           setConnected(false); setMuted(false); setCameraEnabled(true); setConsent(false); setRecordingDisclosureAcknowledged(false);
           setState('Disconnected');
-          if (failure) setError('The call disconnected. Check your connection and join again.');
         }
       });
+      await room.connect(access.serverUrl, access.token);
+      if (attempt !== generation.current) { stopRoom(room); return; }
+      checkRecording(room.isRecording);
+      if (attempt !== generation.current) return;
+      await room.localParticipant.setMicrophoneEnabled(true);
+      if (attempt !== generation.current) { stopRoom(room); return; }
+      await room.localParticipant.setCameraEnabled(true);
+      if (attempt !== generation.current) { stopRoom(room); return; }
+      attachLocalVideo();
       setConnected(true);
-      setState(room.participants.size ? 'Connected — both participants have joined' : 'Connected — waiting for the other participant');
+      setState(room.remoteParticipants.size ? 'Connected — both participants have joined' : 'Connected — waiting for the other participant');
     } catch (e) {
       if (createdRoom) stopRoom(createdRoom);
       if (attempt === generation.current) { setError(errMsg(e)); setState('Not connected'); }
@@ -202,6 +200,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
   };
   const speaker = async () => {
     try {
+      await roomRef.current?.startAudio();
       await Promise.all(Array.from(audioRef.current?.querySelectorAll('audio') || []).map((audio) => audio.play()));
       setError('');
     } catch { setError('Audio playback is still blocked. Check browser audio permissions.'); }
@@ -219,7 +218,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
   };
   return <section className="mt-6 space-y-4 rounded-3xl border bg-card p-5" data-testid="consultation-call">
     <h2 className="font-display text-xl font-semibold">Private video consultation</h2>
-    <p className="text-sm text-muted-foreground">Only you and the assigned consultation participant can join. Calls open 10 minutes before the appointment and the join window ends at {fmtDateTime(c.endsAt)} IST. If either person disconnects early, the consultation remains booked and both participants can rejoin before that time. Disconnecting does not mark it complete; the assigned lawyer can mark it complete here, which closes call access. {availability.data?.recordingConsentEnabled ? 'Recording is optional and starts only if both participants opt in. Twilio records audio tracks only; camera video is not recorded. If either declines or withdraws, the call is stopped and any rejoin is unrecorded.' : 'Recording is disabled; Twilio does not save call audio or video for this app.'}</p>
+    <p className="text-sm text-muted-foreground">Only you and the assigned consultation participant can join. Calls open 10 minutes before the appointment and the join window ends at {fmtDateTime(c.endsAt)} IST. If either person disconnects early, the consultation remains booked and both participants can rejoin before that time. Disconnecting does not mark it complete; the assigned lawyer can mark it complete here, which closes call access. {availability.data?.recordingConsentEnabled ? 'Recording is optional and starts only if both participants opt in. LiveKit exports audio tracks only; camera video is not recorded. If either declines or withdraws, the call is stopped and any rejoin is unrecorded.' : 'Recording is disabled; the app does not save call audio or video.'}</p>
     <p role="status" data-testid="call-status">{state}</p>
     {availability.isLoading && <p className="text-sm">Checking call availability…</p>}
     {availability.isError && <p role="alert" className="text-sm text-destructive">{errMsg(availability.error)}</p>}
@@ -236,7 +235,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       </div>
     </div>
     {availability.data?.recordingConsentEnabled && <>
-       <p className="text-sm" data-testid="recording-consent-disclosure">If both participants opt in, Twilio records separate audio tracks only; camera video is excluded from the recording. The audio is sent to ElevenLabs for transcription after the room ends. The assigned lawyer can correct the private transcript before choosing a template for a DeepSeek draft. Twilio audio is deleted after transcription succeeds or after three failed attempts. Nothing is sent to the client until the lawyer reviews and publishes it. If either participant declines or withdraws, the call is unrecorded from that point. <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-4" data-testid={`link-recording-privacy-${c.id}`}>Read the Privacy Policy</Link>.</p>
+       <p className="text-sm" data-testid="recording-consent-disclosure">If both participants opt in, LiveKit exports separate audio tracks to the app’s private storage; camera video is not recorded. The audio is sent to ElevenLabs for transcription after the room ends. The assigned lawyer can correct the private transcript before choosing a template for a DeepSeek draft. Temporary audio is deleted after transcription succeeds, after three failed attempts, or when the 24-hour retention limit is reached. Nothing is sent to the client until the lawyer reviews and publishes it. If either participant declines or withdraws, the call ends and any rejoin is unrecorded. <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-4" data-testid={`link-recording-privacy-${c.id}`}>Read the Privacy Policy</Link>.</p>
       {availability.data.recordingMode === 'unrecorded' && <p role="status" className="text-sm" data-testid="recording-locked-off">This consultation is locked to an unrecorded call because a participant declined or withdrew consent.</p>}
       {asLawyer && availability.data.recordingLanguageEditable && (
         <label className="block max-w-sm space-y-1 text-sm">
@@ -258,7 +257,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       )}
     </>}
     {!connected && <>
-      <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} data-testid="consent-media" />I consent to microphone and camera access and transmission of my audio and video to the other participant through Twilio for this call.</label>
+      <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} data-testid="consent-media" />I consent to microphone and camera access and transmission of my audio and video to the other participant through LiveKit Cloud for this call.</label>
       {availability.data?.recordingConsentEnabled ? (
         <>
           <label className="flex items-start gap-3 text-sm"><input type="radio" name={`recording-choice-${c.id}`} checked={recordingChoice === 'record'} disabled={busy || availability.data.recordingMode === 'unrecorded'} onChange={() => { recordingChoiceTouched.current = true; setRecordingChoice('record'); }} data-testid="consent-record-call" />I agree to record this consultation for a private transcript that the assigned lawyer may use to prepare a reviewed document draft.</label>
@@ -273,15 +272,19 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       {busy && <Button variant="outline" className="ml-2" onClick={leave}>Cancel connection</Button>}
     </>}
     {connected && <div className="flex flex-wrap gap-2">
-      <Button variant="outline" onClick={() => {
+      <Button variant="outline" onClick={async () => {
         const next = !muted;
-        roomRef.current?.localParticipant.audioTracks.forEach((p) => next ? p.track.disable() : p.track.enable());
-        setMuted(next);
+        try {
+          await roomRef.current?.localParticipant.setMicrophoneEnabled(!next);
+          setMuted(next);
+        } catch { setError('The microphone could not be changed. Check browser permissions.'); }
       }} data-testid="button-mute-call">{muted ? 'Unmute microphone' : 'Mute microphone'}</Button>
-      <Button variant="outline" onClick={() => {
+      <Button variant="outline" onClick={async () => {
         const next = !cameraEnabled;
-        roomRef.current?.localParticipant.videoTracks.forEach((p) => next ? p.track.disable() : p.track.enable());
-        setCameraEnabled(next);
+        try {
+          await roomRef.current?.localParticipant.setCameraEnabled(next);
+          setCameraEnabled(next);
+        } catch { setError('The camera could not be changed. Check browser permissions.'); }
       }} data-testid="button-toggle-camera">{cameraEnabled ? <><CameraOff className="mr-2 h-4 w-4" />Turn camera off</> : <><Camera className="mr-2 h-4 w-4" />Turn camera on</>}</Button>
       <Button variant="outline" onClick={speaker}>Enable speaker audio</Button>
       {availability.data?.recordingEnabled && <Button variant="destructive" onClick={stopRecording} disabled={busy} data-testid="button-stop-recording">Withdraw consent and end call</Button>}

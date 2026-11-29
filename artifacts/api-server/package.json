@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:livekit": "NODE_ENV=test tsx --test src/lib/__tests__/livekit.test.ts",
     "test:communications": "NODE_ENV=test tsx --test src/lib/__tests__/communications.test.ts src/lib/__tests__/call-diagnostics.test.ts src/lib/__tests__/call-recordings.test.ts src/lib/__tests__/call-recording-recovery.test.ts",
     "test:twilio-usage": "NODE_ENV=test tsx --test src/lib/__tests__/twilio-usage-budget.test.ts",
     "test:ai": "NODE_ENV=test tsx --test src/lib/__tests__/ai-providers.test.ts src/lib/__tests__/ai-usage.test.ts src/routes/writing.test.ts src/routes/writing-lock.test.ts src/routes/admin-ai-usage.test.ts",

@@ -27,6 +27,8 @@ const originalFetch = globalThis.fetch;
 before(async () => {
   process.env.TWILIO_CALLS_ENABLED = "false";
   process.env.TWILIO_CALL_RECORDING_ENABLED = "false";
+  process.env.LIVEKIT_CALLS_ENABLED = "false";
+  process.env.LIVEKIT_RECORDING_ENABLED = "false";
   process.env.TWILIO_VERIFY_ENABLED = "false";
   process.env.EMAIL_DELIVERY_ENABLED = "false";
   process.env.PUSH_DELIVERY_ENABLED = "false";
@@ -37,6 +39,8 @@ before(async () => {
     TWILIO_API_KEY_SID: `SK${"2".repeat(32)}`, TWILIO_API_KEY_SECRET: "synthetic-api-key-secret",
     RESEND_API_KEY: "synthetic-resend-key", EMAIL_FROM: "Fixture <fixture@example.com>",
     APP_PUBLIC_URL: "https://example.com",
+    LIVEKIT_URL: "wss://fixture.livekit.test", LIVEKIT_API_KEY: "synthetic-key",
+    LIVEKIT_API_SECRET: "synthetic-livekit-secret-never-use", LIVEKIT_AUDIO_STREAM_SECRET: "synthetic-relay-secret-never-use-123456",
   });
   for (const id of [clientId, lawyerOwnerId, outsiderId]) {
     await db.insert(accounts).values({ id, name: "Communication fixture", email: `${id}@example.com`, emailNotifications: true, role: id === lawyerOwnerId ? "lawyer" : "client" });
@@ -187,33 +191,38 @@ test("opt-out and cancellation suppress jobs before contacting a provider", asyn
   await deliver(await lease(reminder.id));
   assert.equal((await refreshed(reminder.id)).status, "skipped");
 });
-test("Twilio room tokens are restricted to participants and record explicit consent", async () => {
-  process.env.TWILIO_CALLS_ENABLED = "true";
+function mockLivekitRoom(roomName: string) {
+  return nock("https://fixture.livekit.test")
+    .post("/twirp/livekit.RoomService/CreateRoom", (raw) => {
+      const body = typeof raw === "string" ? JSON.parse(raw) : raw;
+      assert.equal(body.maxParticipants, 2);
+      assert.equal(body.egress, undefined);
+      return true;
+    }).reply(200, { sid: "RM_fixture", name: roomName, maxParticipants: 2 })
+    .post("/twirp/livekit.Egress/ListEgress").reply(200, { items: [] });
+}
+test("LiveKit room tokens are restricted to participants and record explicit consent", async () => {
+  process.env.LIVEKIT_CALLS_ENABLED = "true";
   const c = await consultation(5 * MINUTE);
   await assert.rejects(issueCallAccess(await account(outsiderId), c.id), { status: 403 });
-  const roomSid = `RM${"3".repeat(32)}`;
-  const provider = nock("https://video.twilio.com")
-    .post("/v1/Rooms", (body) => {
-      assert.equal(String(body.RecordParticipantsOnConnect), "false");
-      assert.equal(String(body.AudioOnly), "false");
-      assert.equal(body.RecordingRules, undefined);
-      assert.equal(String(body.MaxParticipants), "2"); return true;
-    })
-    .reply(201, { sid: roomSid, unique_name: "synthetic-room", status: "in-progress", record_participants_on_connect: false })
-    .get(`/v1/Rooms/${roomSid}/RecordingRules`).reply(200, { room_sid: roomSid, rules: [{ type: "exclude", all: true }] });
+  const roomSid = `consultation-${randomUUID()}`;
+  const provider = mockLivekitRoom(roomSid);
   const access = await issueCallAccess(await account(clientId), c.id, { hasTranscriptionConnection: async () => true });
   assert.equal(access.room, roomSid); assert.equal(access.recordingEnabled, false);
   const payload = JSON.parse(Buffer.from(access.token.split(".")[1], "base64url").toString());
-  assert.equal(payload.grants.identity, clientId); assert.equal(payload.grants.video.room, roomSid);
-  assert.ok(payload.exp - payload.iat <= 300);
+  assert.equal(payload.sub, clientId); assert.equal(payload.video.room, roomSid);
+  assert.deepEqual(payload.video.canPublishSources, ["camera", "microphone"]);
+  assert.equal(payload.video.roomRecord, false);
+  assert.equal(access.serverUrl, "wss://fixture.livekit.test");
+  assert.ok(payload.exp - payload.nbf <= 300);
   const consents = await db.select().from(callConsents).where(eq(callConsents.consultationId, c.id));
   assert.equal(consents.length, 1); assert.equal(consents[0].userId, clientId);
   assert.ok(provider.isDone());
 });
 
 test("record-enabled rooms require both per-consultation choices; withdrawal closes the room", async () => {
-  process.env.TWILIO_CALLS_ENABLED = "true";
-  process.env.TWILIO_CALL_RECORDING_ENABLED = "true";
+  process.env.LIVEKIT_CALLS_ENABLED = "true";
+  process.env.LIVEKIT_RECORDING_ENABLED = "true";
   const c = await consultation(5 * MINUTE);
   await assert.rejects(saveCallRecordingConsent(await account(outsiderId), c.id, true), { status: 403 });
 
@@ -228,23 +237,14 @@ test("record-enabled rooms require both per-consultation choices; withdrawal clo
   assert.equal(lawyerChoice.myConsent, true);
   assert.equal(lawyerChoice.otherConsent, true);
 
-  const roomSid = `RM${"4".repeat(32)}`;
-  const createRoom = nock("https://video.twilio.com")
-    .post("/v1/Rooms", (body) => {
-      assert.equal(String(body.RecordParticipantsOnConnect), "false");
-      assert.equal(String(body.AudioOnly), "false");
-      assert.deepEqual(JSON.parse(String(body.RecordingRules)), [{ type: "include", kind: "audio" }]);
-      return true;
-    })
-    .reply(201, { sid: roomSid, unique_name: "recording-room", status: "in-progress", record_participants_on_connect: false, audio_only: false })
-    .get(`/v1/Rooms/${roomSid}/RecordingRules`).reply(200, { room_sid: roomSid, rules: [{ type: "include", kind: "audio" }] });
+  const roomSid = `consultation-${randomUUID()}`;
+  const createRoom = mockLivekitRoom(roomSid);
   const access = await issueCallAccess(await account(clientId), c.id, { hasTranscriptionConnection: async () => true });
   assert.equal(access.recordingEnabled, true);
   assert.ok(createRoom.isDone());
 
-  const closeRoom = nock("https://video.twilio.com")
-    .post(`/v1/Rooms/${roomSid}`, (body) => String(body.Status) === "completed")
-    .reply(200, { sid: roomSid, status: "completed" });
+  const closeRoom = nock("https://fixture.livekit.test")
+    .post("/twirp/livekit.RoomService/DeleteRoom", { room: roomSid }).reply(200, {});
   const withdrawn = await saveCallRecordingConsent(await account(clientId), c.id, false);
   assert.equal(withdrawn.mode, "unrecorded");
   assert.equal(withdrawn.myConsent, false);
@@ -258,8 +258,8 @@ test("record-enabled rooms require both per-consultation choices; withdrawal clo
 });
 
 test("recording rooms are not created when the transcription provider is unavailable", async () => {
-  process.env.TWILIO_CALLS_ENABLED = "true";
-  process.env.TWILIO_CALL_RECORDING_ENABLED = "true";
+  process.env.LIVEKIT_CALLS_ENABLED = "true";
+  process.env.LIVEKIT_RECORDING_ENABLED = "true";
   const c = await consultation(5 * MINUTE);
   await saveCallRecordingConsent(await account(clientId), c.id, true);
   await saveCallRecordingConsent(await account(lawyerOwnerId), c.id, true);
@@ -300,7 +300,7 @@ test("Twilio RT inventory discovers audio, transcribes it, and confirms deletion
       assert.ok(saved.transcribedAt);
       return [204];
     });
-  await reconcileCallRecordingSessions();
+  await reconcileCallRecordingSessions(Date.now(), [session.id]);
   const [discovered] = await db.select().from(callRecordingTracks).where(eq(callRecordingTracks.recordingSid, recordingSid));
   assert.ok(discovered, "inventory must discover RT audio without a pre-inserted track");
   assert.equal(discovered.status, "queued");
@@ -318,7 +318,7 @@ test("Twilio RT inventory discovers audio, transcribes it, and confirms deletion
     return response;
   };
   try {
-    await processCallRecordingQueue(1, { transcribe: async (audio, format) => {
+    await processCallRecordingQueue(1, { sessionIds: [session.id], transcribe: async (audio, format) => {
       assert.deepEqual(audio, wav); assert.equal(format, "wav");
       return { text: "मराठी hello", languageCode: "mr", words: [
         { text: "मराठी", startSeconds: 0, endSeconds: 0.5, languageCode: "mr" },
@@ -354,7 +354,7 @@ test("missed callbacks are reconciled and expired raw audio is deleted", async (
       meta: { next_page_url: null },
     })
     .delete(`/v1/Recordings/${recordingSid}`).reply(204);
-  await reconcileCallRecordingSessions();
+  await reconcileCallRecordingSessions(Date.now(), [session.id]);
   assert.ok(provider.isDone());
   const [updated] = await db.select().from(callRecordingTracks).where(eq(callRecordingTracks.id, track.id));
   assert.equal(updated.status, "failed");
@@ -365,18 +365,15 @@ test("missed callbacks are reconciled and expired raw audio is deleted", async (
 });
 
 test("a decline locks the consultation to an unrecorded room", async () => {
-  process.env.TWILIO_CALLS_ENABLED = "true";
-  process.env.TWILIO_CALL_RECORDING_ENABLED = "true";
+  process.env.LIVEKIT_CALLS_ENABLED = "true";
+  process.env.LIVEKIT_RECORDING_ENABLED = "true";
   const c = await consultation(5 * MINUTE);
   const declined = await saveCallRecordingConsent(await account(clientId), c.id, false);
   assert.equal(declined.mode, "unrecorded");
   await assert.rejects(saveCallRecordingConsent(await account(lawyerOwnerId), c.id, true), { status: 409 });
 
-  const roomSid = `RM${"5".repeat(32)}`;
-  const createRoom = nock("https://video.twilio.com")
-    .post("/v1/Rooms", (body) => String(body.RecordParticipantsOnConnect) === "false")
-    .reply(201, { sid: roomSid, unique_name: "unrecorded-room", status: "in-progress", record_participants_on_connect: false })
-    .get(`/v1/Rooms/${roomSid}/RecordingRules`).reply(200, { room_sid: roomSid, rules: [] });
+  const roomSid = `consultation-${randomUUID()}`;
+  const createRoom = mockLivekitRoom(roomSid);
   const access = await issueCallAccess(await account(lawyerOwnerId), c.id);
   assert.equal(access.recordingEnabled, false);
   assert.ok(createRoom.isDone());
@@ -392,20 +389,21 @@ test("recording rules allow only audio tracks for consented calls", () => {
   assert.equal(recordingRulesMatch([{ type: "include", kind: "audio" }], false), false);
 });
 
-test("a consented call is blocked when Twilio would record video", async () => {
-  process.env.TWILIO_CALLS_ENABLED = "true";
-  process.env.TWILIO_CALL_RECORDING_ENABLED = "true";
+test("a consented call is blocked when LiveKit has an unauthorized recording", async () => {
+  process.env.LIVEKIT_CALLS_ENABLED = "true";
+  process.env.LIVEKIT_RECORDING_ENABLED = "true";
   const c = await consultation(5 * MINUTE);
   await saveCallRecordingConsent(await account(clientId), c.id, true);
   await saveCallRecordingConsent(await account(lawyerOwnerId), c.id, true);
-  const roomSid = `RM${"6".repeat(32)}`;
-  const provider = nock("https://video.twilio.com")
-    .post("/v1/Rooms").reply(201, { sid: roomSid, unique_name: "bad-rules-room", status: "in-progress", record_participants_on_connect: false })
-    .get(`/v1/Rooms/${roomSid}/RecordingRules`).reply(200, { room_sid: roomSid, rules: [{ type: "include", all: true }] })
-    .post(`/v1/Rooms/${roomSid}`, (body) => String(body.Status) === "completed").reply(200, { sid: roomSid, status: "completed" });
+  const roomSid = `consultation-${randomUUID()}`;
+  const provider = nock("https://fixture.livekit.test")
+    .post("/twirp/livekit.RoomService/CreateRoom").reply(200, { name: roomSid, sid: "RM_bad" })
+    .post("/twirp/livekit.Egress/ListEgress").reply(200, { items: [{ egressId: "EG_bad", roomName: roomSid }] })
+    .post("/twirp/livekit.Egress/StopEgress", { egressId: "EG_bad" }).reply(200, { egressId: "EG_bad" })
+    .post("/twirp/livekit.RoomService/DeleteRoom", { room: roomSid }).reply(200, {});
   await assert.rejects(
     issueCallAccess(await account(clientId), c.id, { hasTranscriptionConnection: async () => true }),
-    { status: 503 },
+    { status: 502 },
   );
   assert.ok(provider.isDone());
   assert.equal((await db.select().from(callConsents).where(eq(callConsents.consultationId, c.id))).length, 0);

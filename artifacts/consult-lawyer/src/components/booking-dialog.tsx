@@ -206,7 +206,7 @@ export function BookingDialog({ lawyer, open, onOpenChange, callsEnabled }: { la
               </button>
               <button type="button" disabled={!callsEnabled || lawyer.demo} onClick={() => setMode('call')} aria-pressed={mode === 'call'} className={cn("flex items-start gap-3 rounded-2xl border-2 p-4 text-left disabled:cursor-not-allowed disabled:opacity-50", mode === 'call' ? 'border-primary bg-primary/5' : 'border-border')} data-testid="button-mode-call">
                 <Phone className="mt-0.5 h-5 w-5" />
-                <span><span className="block font-medium">Call</span><span className="text-xs text-muted-foreground">{lawyer.demo ? 'Unavailable for illustrative profiles' : callsEnabled ? 'Private audio through Twilio' : 'Twilio is not configured'}</span></span>
+                <span><span className="block font-medium">Video call</span><span className="text-xs text-muted-foreground">{lawyer.demo ? 'Unavailable for illustrative profiles' : callsEnabled ? 'Private video through LiveKit' : 'Video calls are not configured'}</span></span>
               </button>
             </section>
             <section className="grid gap-3 sm:grid-cols-2">

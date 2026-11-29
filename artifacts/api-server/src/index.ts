@@ -3,9 +3,9 @@ import { logger } from "./lib/logger";
 import { startCommunicationWorker } from "./lib/communication-worker";
 import { startCallRecordingWorker } from "./lib/call-recordings";
 import { bootstrapConfiguredOwner } from "./lib/owner-admin";
-import { startTwilioUsageBudgetWorker } from "./lib/twilio-usage-budget";
 import { startAiUsageRetentionWorker } from "./lib/ai-usage";
 import { startDatabaseOutageMonitor } from "./lib/database-outage-monitor";
+import { attachLivekitAudioReceiver } from "./lib/livekit-audio-receiver";
 
 const rawPort = process.env["PORT"];
 
@@ -24,7 +24,7 @@ if (Number.isNaN(port) || port <= 0) {
 
 await bootstrapConfiguredOwner();
 
-app.listen(port, host, (err) => {
+const server = app.listen(port, host, (err) => {
   if (err) {
     logger.error({ err }, "Error listening on port");
     process.exit(1);
@@ -33,7 +33,8 @@ app.listen(port, host, (err) => {
   logger.info({ port }, "Server listening");
   startCommunicationWorker();
   startCallRecordingWorker();
-  startTwilioUsageBudgetWorker();
+  // Historical Twilio usage remains readable, but no active Twilio billing poll.
   startAiUsageRetentionWorker();
   startDatabaseOutageMonitor();
 });
+attachLivekitAudioReceiver(server);

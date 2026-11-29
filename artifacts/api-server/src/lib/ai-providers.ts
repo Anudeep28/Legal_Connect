@@ -108,6 +108,7 @@ function getConnectors(): ConnectorClient {
 let connectionCheck: { expiresAt: number; result: Promise<boolean> } | undefined;
 
 export async function hasElevenLabsConnection(client?: ConnectorClient): Promise<boolean> {
+  if (!client && process.env.ELEVENLABS_API_KEY?.trim()) return true;
   try {
     const currentClient = client ?? getConnectors();
     if (!client && connectionCheck && connectionCheck.expiresAt > Date.now()) {
@@ -148,25 +149,34 @@ export async function isAiAvailable(): Promise<{
   return { draftingEnabled, dictationEnabled, aiEnabled: draftingEnabled && dictationEnabled };
 }
 
+// The managed connector remains supported in Preview; standalone Ubuntu has a
+// direct server-only key. Provider payloads/credentials are never logged.
+async function speechRequest(form: FormData, client?: ConnectorClient): Promise<Response> {
+  const key = !client ? process.env.ELEVENLABS_API_KEY?.trim() : undefined;
+  try {
+    if (key) return await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
+      method: "POST", headers: { "xi-api-key": key }, body: form, signal: AbortSignal.timeout(120_000),
+    });
+    const current = client ?? getConnectors();
+    const connection = (await current.listConnections({
+      connector_names: "elevenlabs", refresh_policy: "none",
+    })).find(isElevenLabsConnectionReady);
+    if (!connection) throw new ProviderConfigurationError("ElevenLabs transcription is not configured.");
+    return await current.proxy("elevenlabs", "/v1/speech-to-text", {
+      connectionId: connection.id, method: "POST", body: form, signal: AbortSignal.timeout(120_000),
+    });
+  } catch (error) {
+    if (error instanceof ProviderConfigurationError) throw error;
+    throw new ProviderRequestError();
+  }
+}
+
 export async function transcribeWithElevenLabs(
   audioBuffer: Buffer,
   format: "wav" | "mp3",
   languageCode: string | undefined,
   client?: ConnectorClient,
 ): Promise<string> {
-  let connection: Connection | undefined;
-  let currentClient: ConnectorClient;
-  try {
-    currentClient = client ?? getConnectors();
-    connection = (await currentClient.listConnections({
-      connector_names: "elevenlabs",
-      refresh_policy: "none",
-    })).find(isElevenLabsConnectionReady);
-  } catch {
-    throw new ProviderConfigurationError("ElevenLabs dictation is not available.");
-  }
-  if (!connection) throw new ProviderConfigurationError("ElevenLabs dictation is not configured.");
-
   const form = new FormData();
   form.set("model_id", "scribe_v2");
   form.set("tag_audio_events", "false");
@@ -177,17 +187,7 @@ export async function transcribeWithElevenLabs(
     `dictation.${format}`,
   );
 
-  let response: Response;
-  try {
-    response = await currentClient.proxy("elevenlabs", "/v1/speech-to-text", {
-      connectionId: connection.id,
-      method: "POST",
-      body: form,
-      signal: AbortSignal.timeout(120_000),
-    });
-  } catch {
-    throw new ProviderRequestError();
-  }
+  const response = await speechRequest(form, client);
   if (!response.ok) throw new ProviderRequestError();
 
   let payload: unknown;
@@ -212,19 +212,6 @@ export async function transcribeCallTrackWithElevenLabs(
   format: "wav" | "mp3",
   options: { languageCode?: string; secondaryLanguageCodes?: string[]; client?: ConnectorClient } = {},
 ): Promise<CallTrackTranscription> {
-  let connection: Connection | undefined;
-  let currentClient: ConnectorClient;
-  try {
-    currentClient = options.client ?? getConnectors();
-    connection = (await currentClient.listConnections({
-      connector_names: "elevenlabs",
-      refresh_policy: "none",
-    })).find(isElevenLabsConnectionReady);
-  } catch {
-    throw new ProviderConfigurationError("ElevenLabs call transcription is not available.");
-  }
-  if (!connection) throw new ProviderConfigurationError("ElevenLabs call transcription is not configured.");
-
   const form = new FormData();
   form.set("model_id", "scribe_v3");
   form.set("timestamps_granularity", "word");
@@ -244,17 +231,7 @@ export async function transcribeCallTrackWithElevenLabs(
     `call-track.${format}`,
   );
 
-  let response: Response;
-  try {
-    response = await currentClient.proxy("elevenlabs", "/v1/speech-to-text", {
-      connectionId: connection.id,
-      method: "POST",
-      body: form,
-      signal: AbortSignal.timeout(120_000),
-    });
-  } catch {
-    throw new ProviderRequestError();
-  }
+  const response = await speechRequest(form, options.client);
   if (!response.ok) throw new ProviderRequestError();
 
   let payload: unknown;

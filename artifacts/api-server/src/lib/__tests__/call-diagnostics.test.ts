@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { callFailureDetails } from "../call-diagnostics";
 
-test("Twilio failures expose only numeric codes and an opaque reference", () => {
+test("provider failures expose only safe metadata and an opaque reference", () => {
   const result = callFailureDetails({
     status: 401, code: 20003, message: "private credential",
     details: { token: "private credential" }, moreInfo: "https://private.example",
   }, "create-room", "test-reference");
   assert.equal(result.log.providerCode, 20003);
   assert.equal(result.log.providerStatus, 401);
-  assert.match(result.message, /Twilio error code: 20003/);
+  assert.doesNotMatch(result.message, /Twilio/);
   assert.match(result.message, /test-reference/);
   assert.doesNotMatch(JSON.stringify(result), /private/);
 });

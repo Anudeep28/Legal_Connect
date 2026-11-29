@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { Connection, ProxyOptions } from "@replit/connectors-sdk";
 import {
   hasDeepSeekKey,
+  hasElevenLabsConnection,
   isElevenLabsConnectionReady,
   ProviderConfigurationError,
   ProviderRequestError,
@@ -22,6 +23,33 @@ const connection: Connection = {
   connector_name: "elevenlabs",
   customer_id: "test-customer",
 };
+
+test("standalone Ubuntu sends call audio directly with a server-side ElevenLabs key", async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.ELEVENLABS_API_KEY = "synthetic-elevenlabs-key";
+  let requests = 0;
+  globalThis.fetch = async (url, options) => {
+    requests++;
+    assert.equal(url, "https://api.elevenlabs.io/v1/speech-to-text");
+    assert.equal(new Headers(options?.headers).get("xi-api-key"), "synthetic-elevenlabs-key");
+    const form = options!.body as FormData;
+    assert.equal(form.get("model_id"), "scribe_v3");
+    assert.equal(form.get("timestamps_granularity"), "word");
+    assert.ok(form.get("file") instanceof Blob);
+    return Response.json({ text: "Synthetic audio", language_code: "en",
+      words: [{ text: "Synthetic", start: 0, end: 1 }] });
+  };
+  try {
+    assert.equal(await hasElevenLabsConnection(), true);
+    const result = await transcribeCallTrackWithElevenLabs(Buffer.from("synthetic-wav"), "wav");
+    assert.equal(result.text, "Synthetic audio");
+    assert.equal(result.words.length, 1);
+    assert.equal(requests, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
 
 function fakeConnector(options: {
   connections?: Connection[];
