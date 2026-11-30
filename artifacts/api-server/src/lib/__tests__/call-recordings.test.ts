@@ -3,8 +3,21 @@ import test from "node:test";
 import {
   formatCallTranscript,
   transcribePersistThenDelete,
+  validRecordingDurationSeconds,
   validateTwilioVideoSignature,
 } from "../call-recordings";
+
+test("recording duration is accepted only when finite, positive, and within provider limits", () => {
+  assert.equal(validRecordingDurationSeconds(90), 90);
+  assert.equal(validRecordingDurationSeconds("90"), 90);
+  assert.equal(validRecordingDurationSeconds("12.375"), 12.375);
+  assert.equal(validRecordingDurationSeconds(undefined), null);
+  assert.equal(validRecordingDurationSeconds(""), null);
+  assert.equal(validRecordingDurationSeconds("not-a-duration"), null);
+  assert.equal(validRecordingDurationSeconds(0), null);
+  assert.equal(validRecordingDurationSeconds(-1), null);
+  assert.equal(validRecordingDurationSeconds(54_001), null);
+});
 
 test("speaker-labelled transcript keeps language labels and timeline order", () => {
   const transcript = formatCallTranscript([

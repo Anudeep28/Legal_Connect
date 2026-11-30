@@ -1652,6 +1652,8 @@ export const getAdminAiUsageResponseDailyLimitsOneTranscriptionSingleMax = 10000
 export const getAdminAiUsageResponseDailyLimitsOneTranscriptionMonthlyMin = 0;
 export const getAdminAiUsageResponseDailyLimitsOneTranscriptionMonthlyMax = 10000;
 
+export const getAdminAiUsageResponseRowsItemAudioSecondsMin = 0;
+
 export const getAdminAiUsageResponseRowsItemEstimatedCostUsdMin = 0;
 
 
@@ -1696,6 +1698,8 @@ export const GetAdminAiUsageResponse = zod.object({
   "tokenUsageRequests": zod.number().int(),
   "inputTokens": zod.number().int(),
   "outputTokens": zod.number().int(),
+  "audioUsageRequests": zod.number().int(),
+  "audioSeconds": zod.number().min(getAdminAiUsageResponseRowsItemAudioSecondsMin),
   "pricedRequests": zod.number().int(),
   "estimatedCostUsd": zod.number().min(getAdminAiUsageResponseRowsItemEstimatedCostUsdMin).nullable()
 }))

@@ -21,6 +21,8 @@ export const aiUsageDaily = pgTable("ai_usage_daily", {
   tokenUsageRequests: integer("token_usage_requests").notNull().default(0),
   inputTokens: integer("input_tokens").notNull().default(0),
   outputTokens: integer("output_tokens").notNull().default(0),
+  audioUsageRequests: integer("audio_usage_requests").notNull().default(0),
+  audioSeconds: numeric("audio_seconds", { precision: 20, scale: 3, mode: "number" }).notNull().default(0),
   pricedRequests: integer("priced_requests").notNull().default(0),
   estimatedCostUsd: numeric("estimated_cost_usd", { precision: 20, scale: 12, mode: "number" }),
 }, (table) => [primaryKey({ columns: [table.accountId, table.provider, table.day] })]);

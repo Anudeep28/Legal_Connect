@@ -9,6 +9,9 @@ import type { AiPlan } from "./ai-usage-limits";
 
 type Kind = "drafting" | "transcription";
 type Env = Record<string, string | undefined>;
+type AiProviderUsage =
+  | { inputTokens: number; outputTokens: number }
+  | { audioSeconds: number };
 export type { AiPlan } from "./ai-usage-limits";
 export { aiDailyLimit } from "./ai-usage-limits";
 export const AI_USAGE_RETENTION_DAYS = 90;
@@ -68,6 +71,18 @@ export function estimateDeepSeekCostUsd(
   const outputRate = configuredRate(env.DEEPSEEK_OUTPUT_USD_PER_MILLION_TOKENS);
   if (inputRate === null || outputRate === null) return null;
   const cost = (usage.inputTokens * inputRate + usage.outputTokens * outputRate) / 1_000_000;
+  return Number.isFinite(cost) ? cost : null;
+}
+
+export function estimateElevenLabsCostUsd(
+  audioSeconds: number | null,
+  env: Env = process.env,
+): number | null {
+  if (audioSeconds === null || !Number.isFinite(audioSeconds) ||
+      audioSeconds <= 0 || audioSeconds > 15 * 60 * 60) return null;
+  const ratePerHour = configuredRate(env.ELEVENLABS_USD_PER_AUDIO_HOUR);
+  if (ratePerHour === null) return null;
+  const cost = audioSeconds * ratePerHour / 3600;
   return Number.isFinite(cost) ? cost : null;
 }
 
@@ -207,35 +222,52 @@ export async function reserveAiAttempt(
 export async function recordAiProviderSuccess(
   accountId: string,
   kind: Kind,
-  usage: { inputTokens: number; outputTokens: number } | null = null,
+  usage: AiProviderUsage | null = null,
   now = new Date(),
   budgetConfigId = "platform",
 ): Promise<void> {
   const { day } = aiUsageWindow(now);
   const provider = providerForKind(kind);
-  const cost = provider === "deepseek" ? estimateDeepSeekCostUsd(usage) : null;
+  const tokenUsage = provider === "deepseek" && usage && "inputTokens" in usage &&
+    Number.isSafeInteger(usage.inputTokens) && usage.inputTokens >= 0 &&
+    Number.isSafeInteger(usage.outputTokens) && usage.outputTokens >= 0 ? usage : null;
+  const audioSeconds = provider === "elevenlabs" && usage && "audioSeconds" in usage &&
+    Number.isFinite(usage.audioSeconds) && usage.audioSeconds > 0 && usage.audioSeconds <= 15 * 60 * 60
+    ? Math.round(usage.audioSeconds * 1000) / 1000
+    : null;
+  const cost = provider === "deepseek"
+    ? estimateDeepSeekCostUsd(tokenUsage)
+    : estimateElevenLabsCostUsd(audioSeconds);
   const values = {
     accountId,
     provider,
     day,
     successfulRequests: 1,
-    tokenUsageRequests: usage ? 1 : 0,
-    inputTokens: usage?.inputTokens ?? 0,
-    outputTokens: usage?.outputTokens ?? 0,
+    tokenUsageRequests: tokenUsage ? 1 : 0,
+    inputTokens: tokenUsage?.inputTokens ?? 0,
+    outputTokens: tokenUsage?.outputTokens ?? 0,
+    audioUsageRequests: audioSeconds === null ? 0 : 1,
+    audioSeconds: audioSeconds ?? 0,
     pricedRequests: cost === null ? 0 : 1,
     estimatedCostUsd: cost,
   };
   const set = {
     successfulRequests: sql`${aiUsageDaily.successfulRequests} + 1`,
-    tokenUsageRequests: usage
+    tokenUsageRequests: tokenUsage
       ? sql`${aiUsageDaily.tokenUsageRequests} + 1`
       : aiUsageDaily.tokenUsageRequests,
-    inputTokens: usage
-      ? sql`${aiUsageDaily.inputTokens} + ${usage.inputTokens}`
+    inputTokens: tokenUsage
+      ? sql`${aiUsageDaily.inputTokens} + ${tokenUsage.inputTokens}`
       : aiUsageDaily.inputTokens,
-    outputTokens: usage
-      ? sql`${aiUsageDaily.outputTokens} + ${usage.outputTokens}`
+    outputTokens: tokenUsage
+      ? sql`${aiUsageDaily.outputTokens} + ${tokenUsage.outputTokens}`
       : aiUsageDaily.outputTokens,
+    audioUsageRequests: audioSeconds === null
+      ? aiUsageDaily.audioUsageRequests
+      : sql`${aiUsageDaily.audioUsageRequests} + 1`,
+    audioSeconds: audioSeconds === null
+      ? aiUsageDaily.audioSeconds
+      : sql`${aiUsageDaily.audioSeconds} + ${audioSeconds}`,
     pricedRequests: cost === null
       ? aiUsageDaily.pricedRequests
       : sql`${aiUsageDaily.pricedRequests} + 1`,
@@ -253,7 +285,7 @@ export async function recordAiProviderSuccess(
 export async function recordAiProviderSuccessSafely(
   accountId: string,
   kind: Kind,
-  usage: { inputTokens: number; outputTokens: number } | null = null,
+  usage: AiProviderUsage | null = null,
 ): Promise<void> {
   try {
     await recordAiProviderSuccess(accountId, kind, usage);
@@ -278,6 +310,8 @@ export async function getAdminAiUsage(days: number, now = new Date()) {
       tokenUsageRequests: aiUsageDaily.tokenUsageRequests,
       inputTokens: aiUsageDaily.inputTokens,
       outputTokens: aiUsageDaily.outputTokens,
+      audioUsageRequests: aiUsageDaily.audioUsageRequests,
+      audioSeconds: aiUsageDaily.audioSeconds,
       pricedRequests: aiUsageDaily.pricedRequests,
       estimatedCostUsd: aiUsageDaily.estimatedCostUsd,
     }).from(aiUsageDaily)
@@ -306,6 +340,8 @@ export async function getAdminAiUsage(days: number, now = new Date()) {
     tokenUsageRequests: number;
     inputTokens: number;
     outputTokens: number;
+    audioUsageRequests: number;
+    audioSeconds: number;
     pricedRequests: number;
     estimatedCostUsd: number | null;
   };
@@ -335,6 +371,8 @@ export async function getAdminAiUsage(days: number, now = new Date()) {
       tokenUsageRequests: 0,
       inputTokens: 0,
       outputTokens: 0,
+      audioUsageRequests: 0,
+      audioSeconds: 0,
       pricedRequests: 0,
       estimatedCostUsd: null,
     };

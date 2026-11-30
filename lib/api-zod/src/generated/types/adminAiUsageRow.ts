@@ -18,6 +18,9 @@ export interface AdminAiUsageRow {
   tokenUsageRequests: number;
   inputTokens: number;
   outputTokens: number;
+  audioUsageRequests: number;
+  /** @minimum 0 */
+  audioSeconds: number;
   pricedRequests: number;
   /**
      * @minimum 0

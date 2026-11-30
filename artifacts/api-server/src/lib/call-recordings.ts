@@ -26,6 +26,14 @@ function stringValue(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+export function validRecordingDurationSeconds(value: unknown): number | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && !/^\d+(?:\.\d+)?$/.test(value.trim())) return null;
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 15 * 60 * 60) return null;
+  return Math.round(seconds * 1000) / 1000;
+}
+
 function validSid(value: string, prefix: "RM" | "RT") {
   return new RegExp(`^${prefix}[0-9a-fA-F]{32}$`).test(value);
 }
@@ -399,6 +407,7 @@ export async function processCallRecordingQueue(
           .where(eq(callRecordingTracks.id, track.id));
         continue;
       }
+      const billableAudioSeconds = validRecordingDurationSeconds(recording.duration);
       const processed = await transcribePersistThenDelete(
         async () => {
           const lawyerOwnerId = lawyer?.ownerId;
@@ -414,7 +423,8 @@ export async function processCallRecordingQueue(
             languageCode: session.languageCode,
             secondaryLanguageCodes,
           });
-          await recordAiProviderSuccessSafely(lawyerOwnerId, "transcription");
+          await recordAiProviderSuccessSafely(lawyerOwnerId, "transcription",
+            billableAudioSeconds === null ? null : { audioSeconds: billableAudioSeconds });
           if (result.text.length > MAX_TRANSCRIPT_CHARS) throw new Error("transcript_too_large");
           return {
             result,

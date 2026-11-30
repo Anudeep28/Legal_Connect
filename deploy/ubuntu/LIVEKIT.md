@@ -87,6 +87,16 @@ Replit's managed connector credentials. This code uses `/v1/speech-to-text`,
 `scribe_v3` for calls, word timestamps, and speaker labels from the authenticated
 consultation identities (not voice-based identity recognition).
 
+The Speech-to-Text response provides transcript and timestamp data, not a billed
+usage total. ElevenLabs documents billing by the duration of audio submitted,
+including silence. The app stores only the number of seconds and number of
+successful tracks in daily usage totals, never the audio or transcript there.
+For optional estimates, set `ELEVENLABS_USD_PER_AUDIO_HOUR` in `app.env` to
+the rate shown for your account and model. Leave it empty when you do not know
+the applicable rate; estimated costs remain unavailable rather than zero.
+ElevenLabs' [API pricing page](https://elevenlabs.io/pricing/api) currently
+lists Scribe v3 at $0.20 per audio hour, but plan/account rates can differ.
+
 Remove obsolete `TWILIO_CALLS_ENABLED` and `TWILIO_CALL_RECORDING_ENABLED`.
 Do not remove `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, or Verify settings if you
 still use phone OTP or have legacy recordings pending deletion.

@@ -7,6 +7,7 @@ process.env.DATABASE_URL ??= "postgres://usage-test:usage-test@127.0.0.1:1/usage
 const {
   aiDailyLimit,
   estimateDeepSeekCostUsd,
+  estimateElevenLabsCostUsd,
   getAdminAiUsage,
   getAiUsageHistory,
   recordAiProviderSuccess,
@@ -293,6 +294,76 @@ test("DeepSeek cost stays unavailable if usage or either rate is missing or inva
     DEEPSEEK_INPUT_USD_PER_MILLION_TOKENS: "0.10",
     DEEPSEEK_OUTPUT_USD_PER_MILLION_TOKENS: "0.20",
   }), null);
+});
+
+test("ElevenLabs cost is estimated from known audio seconds and a configured hourly rate", () => {
+  assert.equal(estimateElevenLabsCostUsd(1800, {
+    ELEVENLABS_USD_PER_AUDIO_HOUR: "0.20",
+  }), 0.1);
+  assert.equal(estimateElevenLabsCostUsd(0.5, {
+    ELEVENLABS_USD_PER_AUDIO_HOUR: "0.20",
+  }), 0.00002777777777777778);
+});
+
+test("ElevenLabs cost stays unavailable when duration or a valid rate is missing", () => {
+  assert.equal(estimateElevenLabsCostUsd(null, { ELEVENLABS_USD_PER_AUDIO_HOUR: "0.20" }), null);
+  assert.equal(estimateElevenLabsCostUsd(120, {}), null);
+  assert.equal(estimateElevenLabsCostUsd(0, { ELEVENLABS_USD_PER_AUDIO_HOUR: "0.20" }), null);
+  assert.equal(estimateElevenLabsCostUsd(-1, { ELEVENLABS_USD_PER_AUDIO_HOUR: "0.20" }), null);
+  assert.equal(estimateElevenLabsCostUsd(120, { ELEVENLABS_USD_PER_AUDIO_HOUR: "invalid" }), null);
+});
+
+test("ElevenLabs usage stores audio duration without content and prices only known usage", async () => {
+  const oldRate = process.env.ELEVENLABS_USD_PER_AUDIO_HOUR;
+  const day = "2096-11-18";
+  try {
+    process.env.ELEVENLABS_USD_PER_AUDIO_HOUR = "0.20";
+    await recordAiProviderSuccess(pricedLawyerId, "transcription", { audioSeconds: 1800 }, pricedNow, pricedConfigId);
+    let [row] = await db.select().from(aiUsageDaily).where(and(
+      eq(aiUsageDaily.accountId, pricedLawyerId),
+      eq(aiUsageDaily.provider, "elevenlabs"),
+      eq(aiUsageDaily.day, day),
+    ));
+    assert.equal(row?.successfulRequests, 1);
+    assert.equal(row?.audioUsageRequests, 1);
+    assert.equal(row?.audioSeconds, 1800);
+    assert.equal(row?.tokenUsageRequests, 0);
+    assert.equal(row?.inputTokens, 0);
+    assert.equal(row?.outputTokens, 0);
+    assert.equal(row?.pricedRequests, 1);
+    assert.equal(row?.estimatedCostUsd, 0.1);
+
+    delete process.env.ELEVENLABS_USD_PER_AUDIO_HOUR;
+    await recordAiProviderSuccess(unpricedLawyerId, "transcription", { audioSeconds: 900 }, unpricedNow, unpricedConfigId);
+    [row] = await db.select().from(aiUsageDaily).where(and(
+      eq(aiUsageDaily.accountId, unpricedLawyerId),
+      eq(aiUsageDaily.provider, "elevenlabs"),
+      eq(aiUsageDaily.day, "2096-12-18"),
+    ));
+    assert.equal(row?.audioUsageRequests, 1);
+    assert.equal(row?.audioSeconds, 900);
+    assert.equal(row?.pricedRequests, 0);
+    assert.equal(row?.estimatedCostUsd, null);
+
+    await recordAiProviderSuccess(unpricedLawyerId, "transcription", null, unpricedNow, unpricedConfigId);
+    [row] = await db.select().from(aiUsageDaily).where(and(
+      eq(aiUsageDaily.accountId, unpricedLawyerId),
+      eq(aiUsageDaily.provider, "elevenlabs"),
+      eq(aiUsageDaily.day, "2096-12-18"),
+    ));
+    assert.equal(row?.successfulRequests, 2);
+    assert.equal(row?.audioUsageRequests, 1, "missing duration is not recorded as zero audio");
+    assert.equal(row?.audioSeconds, 900);
+    assert.equal(row?.estimatedCostUsd, null, "unpriced costs remain unavailable, not zero");
+  } finally {
+    if (oldRate === undefined) delete process.env.ELEVENLABS_USD_PER_AUDIO_HOUR;
+    else process.env.ELEVENLABS_USD_PER_AUDIO_HOUR = oldRate;
+    await db.delete(aiUsageDaily).where(and(
+      inArray(aiUsageDaily.accountId, [pricedLawyerId, unpricedLawyerId]),
+      eq(aiUsageDaily.provider, "elevenlabs"),
+      inArray(aiUsageDaily.day, [day, "2096-12-18"]),
+    ));
+  }
 });
 
 test("monthly AI alerts use known estimates, disclose partial coverage, and deduplicate by month", async () => {

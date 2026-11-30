@@ -28,7 +28,22 @@ const mocks = vi.hoisted(() => ({
       source: 'owner',
       updatedAt: '2026-11-24T12:00:00.000Z',
     },
-    rows: [],
+    rows: [{
+      day: '2026-11-24',
+      lawyerId: 'synthetic-lawyer',
+      lawyerName: 'Synthetic lawyer',
+      provider: 'elevenlabs',
+      requests: 2,
+      successfulRequests: 2,
+      successfulRequestsKnown: true,
+      tokenUsageRequests: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      audioUsageRequests: 2,
+      audioSeconds: 1800,
+      pricedRequests: 2,
+      estimatedCostUsd: 0.1,
+    }],
   },
 }));
 
@@ -71,6 +86,14 @@ function renderSettings() {
     </QueryClientProvider>,
   );
 }
+
+it('shows measured ElevenLabs audio duration and its configured cost estimate', () => {
+  renderSettings();
+
+  expect(screen.getByTestId('text-ai-usage-estimated-cost').textContent).toContain('$0.1000');
+  expect(screen.getByText('30m 0s audio · 2 tracks')).toBeTruthy();
+  expect(screen.getByText('$0.1000')).toBeTruthy();
+});
 
 it('loads the six current caps, validates the range, and saves all values together', async () => {
   const user = userEvent.setup();

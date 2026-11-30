@@ -1981,7 +1981,7 @@ components:
         warningPercent: { type: integer, minimum: 50, maximum: 95 }
     AdminAiUsageRow:
       type: object
-      required: [day, lawyerId, lawyerName, provider, requests, successfulRequests, successfulRequestsKnown, tokenUsageRequests, inputTokens, outputTokens, pricedRequests, estimatedCostUsd]
+      required: [day, lawyerId, lawyerName, provider, requests, successfulRequests, successfulRequestsKnown, tokenUsageRequests, inputTokens, outputTokens, audioUsageRequests, audioSeconds, pricedRequests, estimatedCostUsd]
       properties:
         day: { type: string, format: date }
         lawyerId: { type: string }
@@ -1993,6 +1993,8 @@ components:
         tokenUsageRequests: { type: integer }
         inputTokens: { type: integer }
         outputTokens: { type: integer }
+        audioUsageRequests: { type: integer }
+        audioSeconds: { type: number, minimum: 0 }
         pricedRequests: { type: integer }
         estimatedCostUsd: { type: ["number", "null"], minimum: 0 }
     UserModeration:

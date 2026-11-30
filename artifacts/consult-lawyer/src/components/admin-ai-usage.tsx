@@ -74,6 +74,14 @@ function formatDay(value: string) {
     : value;
 }
 
+function formatAudioDuration(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 'Not reported';
+  const rounded = Math.round(seconds);
+  const minutes = Math.floor(rounded / 60);
+  const remainder = rounded % 60;
+  return minutes ? `${minutes}m ${remainder}s` : `${remainder}s`;
+}
+
 export function AdminAiUsage() {
   const [days, setDays] = useState<number>(30);
   const queryKey = getGetAdminAiUsageQueryKey({ days });
@@ -114,8 +122,8 @@ export function AdminAiUsage() {
   const totalEstimatedUsd = pricedRows.length
     ? pricedRows.reduce((sum, row) => sum + (row.estimatedCostUsd ?? 0), 0)
     : null;
-  const hasUnpricedDeepSeekRows = rows.some((row) =>
-    row.provider === 'deepseek' && (row.estimatedCostUsd === null || row.pricedRequests < row.requests));
+  const hasUnpricedRows = rows.some((row) =>
+    row.estimatedCostUsd === null || row.pricedRequests < row.requests);
   const numericBudget = budgetAmount.trim() === '' ? null : Number(budgetAmount);
   const numericWarning = Number(warningPercent);
   const validBudget = numericBudget === null
@@ -361,15 +369,15 @@ export function AdminAiUsage() {
             {hasUnreportedSuccesses && <p className="mt-1 text-xs text-muted-foreground">Earlier request totals do not include success tracking.</p>}
           </div>
           <div className="rounded-2xl border bg-background p-4">
-            <p className="text-sm text-muted-foreground">Estimated DeepSeek cost</p>
+            <p className="text-sm text-muted-foreground">Estimated AI cost</p>
             <p className="mt-1 font-display text-3xl font-semibold" data-testid="text-ai-usage-estimated-cost">{formatUsd(totalEstimatedUsd)}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {hasUnpricedDeepSeekRows ? 'Partial estimate; some usage is unpriced.' : 'USD; not a provider invoice.'}
+              {hasUnpricedRows ? 'Partial estimate; some usage is unpriced.' : 'USD; not a provider invoice.'}
             </p>
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          To enable DeepSeek estimates, configure the server rates `DEEPSEEK_INPUT_USD_PER_MILLION_TOKENS` and `DEEPSEEK_OUTPUT_USD_PER_MILLION_TOKENS` using your current provider pricing. Missing rates or token metadata are shown as unavailable, not zero.
+          Configure `DEEPSEEK_INPUT_USD_PER_MILLION_TOKENS`, `DEEPSEEK_OUTPUT_USD_PER_MILLION_TOKENS`, and `ELEVENLABS_USD_PER_AUDIO_HOUR` from your current provider rates. ElevenLabs quantities use recorded audio duration; missing rates or durations stay unavailable, not zero.
         </p>
 
         {rows.length === 0 ? (
@@ -387,7 +395,7 @@ export function AdminAiUsage() {
                   <th className="p-3">Provider</th>
                   <th className="p-3 text-right">Requests</th>
                   <th className="p-3 text-right">Succeeded</th>
-                  <th className="p-3 text-right">Tokens</th>
+                  <th className="p-3 text-right">Billable usage</th>
                   <th className="p-3 text-right">Estimated cost</th>
                 </tr>
               </thead>
@@ -400,12 +408,16 @@ export function AdminAiUsage() {
                     <td className="p-3 text-right tabular-nums">{row.requests.toLocaleString()}</td>
                     <td className="p-3 text-right tabular-nums">{row.successfulRequestsKnown ? row.successfulRequests.toLocaleString() : 'Not tracked'}</td>
                     <td className="p-3 text-right tabular-nums">
-                      {row.tokenUsageRequests > 0
-                        ? `${row.inputTokens.toLocaleString()} in / ${row.outputTokens.toLocaleString()} out`
-                        : 'Not reported'}
+                      {row.provider === 'deepseek'
+                        ? row.tokenUsageRequests > 0
+                          ? `${row.inputTokens.toLocaleString()} in / ${row.outputTokens.toLocaleString()} out`
+                          : 'Not reported'
+                        : row.audioUsageRequests > 0
+                          ? `${formatAudioDuration(row.audioSeconds)} audio · ${row.audioUsageRequests.toLocaleString()} tracks`
+                          : 'Not reported'}
                     </td>
                     <td className="p-3 text-right tabular-nums">
-                      {row.provider === 'deepseek' ? formatUsd(row.estimatedCostUsd) : 'Not estimated'}
+                      {formatUsd(row.estimatedCostUsd)}
                       {row.pricedRequests > 0 && row.pricedRequests < row.requests && <span className="block text-xs text-muted-foreground">Partial: some attempts may be unpriced</span>}
                     </td>
                   </tr>
