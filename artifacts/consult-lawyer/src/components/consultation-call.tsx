@@ -8,6 +8,7 @@ import {
 import type { Room, RemoteTrack } from 'livekit-client';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
 import { errMsg, fmtDateTime } from '@/lib/format';
 
 function stopRoom(room: Room) {
@@ -29,6 +30,8 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
   const remoteVideoRef = useRef<HTMLDivElement>(null);
   const generation = useRef(0);
   const recordingChoiceTouched = useRef(false);
+  const announcedParticipants = useRef(new Set<string>());
+  const { toast } = useToast();
   const [consent, setConsent] = useState(false);
   const [recordingDisclosureAcknowledged, setRecordingDisclosureAcknowledged] = useState(false);
   const [recordingChoice, setRecordingChoice] = useState<'record' | 'unrecorded'>('unrecorded');
@@ -39,10 +42,16 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
   const [connected, setConnected] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(true);
+  const announceParticipant = (identity: string) => {
+    if (!identity || announcedParticipants.current.has(identity)) return;
+    announcedParticipants.current.add(identity);
+    toast({ title: `${asLawyer ? 'Client' : 'Your lawyer'} joined the call` });
+  };
   const leave = () => {
     generation.current++;
     if (roomRef.current) stopRoom(roomRef.current);
     roomRef.current = null;
+    announcedParticipants.current.clear();
     audioRef.current?.replaceChildren();
     localVideoRef.current?.replaceChildren();
     remoteVideoRef.current?.replaceChildren();
@@ -142,8 +151,14 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       room.on(RoomEvent.TrackSubscribed, attach);
       room.on(RoomEvent.TrackUnsubscribed, detach);
       room.on(RoomEvent.LocalTrackPublished, attachLocalVideo);
-      room.on(RoomEvent.ParticipantConnected, () => setState('Connected — both participants have joined'));
-      room.on(RoomEvent.ParticipantDisconnected, () => setState('Connected — waiting for the other participant'));
+      room.on(RoomEvent.ParticipantConnected, (participant) => {
+        announceParticipant(participant.identity);
+        setState('Connected — both participants have joined');
+      });
+      room.on(RoomEvent.ParticipantDisconnected, (participant) => {
+        announcedParticipants.current.delete(participant.identity);
+        setState('Connected — waiting for the other participant');
+      });
       room.on(RoomEvent.Reconnecting, () => setState('Connection interrupted — reconnecting…'));
       room.on(RoomEvent.Reconnected, () => setState(room.remoteParticipants.size ? 'Connected — both participants have joined' : 'Connected — waiting for the other participant'));
       const checkRecording = (recording: boolean) => {
@@ -162,6 +177,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
         room.localParticipant.trackPublications.forEach((p) => p.track?.stop());
         if (roomRef.current === room) {
           roomRef.current = null;
+          announcedParticipants.current.clear();
           audioRef.current?.replaceChildren();
           localVideoRef.current?.replaceChildren();
           remoteVideoRef.current?.replaceChildren();
@@ -179,6 +195,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       if (attempt !== generation.current) { stopRoom(room); return; }
       attachLocalVideo();
       setConnected(true);
+      room.remoteParticipants.forEach((participant) => announceParticipant(participant.identity));
       setState(room.remoteParticipants.size ? 'Connected — both participants have joined' : 'Connected — waiting for the other participant');
     } catch (e) {
       if (createdRoom) stopRoom(createdRoom);
