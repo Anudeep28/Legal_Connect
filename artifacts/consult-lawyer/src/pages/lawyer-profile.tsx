@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { StateBarCouncilSelect } from '@/components/state-bar-council-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Guard } from '@/components/guard';
 import { AppPage } from '@/components/shell';
@@ -130,7 +131,7 @@ function ProfileForm({ me, existing }: { me: Account; existing?: Lawyer }) {
             </Field>
           </Section>
           <Section title="Enrolment">
-            <Field label="State Bar Council" err={errors.barCouncil}><Input value={f.barCouncil} maxLength={200} placeholder="Bar Council of Maharashtra & Goa" onChange={(e) => set('barCouncil', e.target.value)} data-testid="input-bar-council" /></Field>
+            <Field label="State Bar Council" err={errors.barCouncil}><StateBarCouncilSelect value={f.barCouncil} onValueChange={(value) => set('barCouncil', value)} /></Field>
             <Field label="Enrolment number" err={errors.enrollmentNumber}><Input value={f.enrollmentNumber} maxLength={100} placeholder="MAH/1234/2015" onChange={(e) => set('enrollmentNumber', e.target.value)} data-testid="input-enrollment" /></Field>
           </Section>
           <Section title="Practice areas" err={errors.practiceAreas}>

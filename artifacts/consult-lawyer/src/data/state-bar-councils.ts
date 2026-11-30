@@ -1,0 +1,28 @@
+// Source: Bar Council of India, State Bar Council directory:
+// https://www.barcouncilofindia.org/info/sbc (checked 2026-11-30).
+export const stateBarCouncils = [
+  'Bar Council of Andhra Pradesh',
+  'Bar Council of Assam',
+  'Bihar State Bar Council',
+  'Bar Council of Chhattisgarh',
+  'Bar Council of Delhi',
+  'Bar Council of Gujarat',
+  'Bar Council of Himachal Pradesh',
+  'High Court of Jammu & Kashmir',
+  'Jharkhand State Bar Council',
+  'Bar Council of Karnataka',
+  'Bar Council of Kerala',
+  'Bar Council of Madhya Pradesh',
+  'Bar Council of Maharashtra & Goa',
+  'Bar Council of Manipur',
+  'High Court of Meghalaya',
+  'Odisha State Bar Council',
+  'Bar Council of Punjab & Haryana',
+  'Bar Council of Rajasthan',
+  'Bar Council of Tamil Nadu & Puducherry',
+  'Bar Council of Telangana',
+  'Bar Council of Tripura',
+  'Bar Council of Uttar Pradesh',
+  'Bar Council of Uttarakhand',
+  'Bar Council of West Bengal',
+] as const;
