@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, CameraOff } from 'lucide-react';
 import {
-  useGetConsultationCall, useJoinConsultationCall, useSetCallRecordingConsent,
+  useGetConsultationCall, useGetPlatform, useJoinConsultationCall, useSetCallRecordingConsent,
   useUpdateCallRecordingLanguage,
   getGetConsultationCallQueryKey, type Consultation,
 } from '@workspace/api-client-react';
@@ -16,10 +16,30 @@ function stopRoom(room: Room) {
   void room.disconnect(true);
 }
 
+function mediaDeviceError(error: unknown, device: 'microphone' | 'camera'): string {
+  const name = (error as { name?: string } | null)?.name;
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return device === 'camera'
+      ? 'No camera was found. The call will continue with microphone audio only.'
+      : 'No microphone was found. Connect or enable a microphone, then try again.';
+  }
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return device === 'camera'
+      ? 'Camera permission was denied. The call will continue with microphone audio only; allow camera access if you want video.'
+      : 'Microphone permission was denied. Allow microphone access in your browser, then try again.';
+  }
+  return device === 'camera'
+    ? 'The camera could not start. Check that it is connected, allowed in browser settings, and not in use by another app. The call will continue with microphone audio only.'
+    : 'The microphone could not start. Check that it is connected, allowed in browser settings, and not in use by another app.';
+}
+
 export function ConsultationCall({ consultation, asLawyer }: { consultation: Consultation; asLawyer: boolean }) {
   const c = consultation;
   const availability = useGetConsultationCall(c.id, {
     query: { queryKey: getGetConsultationCallQueryKey(c.id), refetchInterval: 5000 },
+  });
+  const platform = useGetPlatform({
+    query: { refetchInterval: 30_000, refetchIntervalInBackground: false },
   });
   const join = useJoinConsultationCall();
   const recordingConsentMutation = useSetCallRecordingConsent();
@@ -42,6 +62,11 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
   const [connected, setConnected] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(true);
+  const [cameraUnavailable, setCameraUnavailable] = useState(false);
+  const recordingChoiceBlocked = recordingChoice === 'record' &&
+    availability.data?.recordingConsentEnabled === true &&
+    (availability.data.otherRecordingConsent !== true && availability.data.myRecordingConsent === true ||
+      platform.data?.dictationEnabled === false);
   const announceParticipant = (identity: string) => {
     if (!identity || announcedParticipants.current.has(identity)) return;
     announcedParticipants.current.add(identity);
@@ -59,6 +84,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
     setBusy(false);
     setMuted(false);
     setCameraEnabled(true);
+    setCameraUnavailable(false);
     setConsent(false);
     setRecordingDisclosureAcknowledged(false);
     setState('Not connected');
@@ -181,7 +207,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
           audioRef.current?.replaceChildren();
           localVideoRef.current?.replaceChildren();
           remoteVideoRef.current?.replaceChildren();
-          setConnected(false); setMuted(false); setCameraEnabled(true); setConsent(false); setRecordingDisclosureAcknowledged(false);
+          setConnected(false); setMuted(false); setCameraEnabled(true); setCameraUnavailable(false); setConsent(false); setRecordingDisclosureAcknowledged(false);
           setState('Disconnected');
         }
       });
@@ -189,9 +215,19 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       if (attempt !== generation.current) { stopRoom(room); return; }
       checkRecording(room.isRecording);
       if (attempt !== generation.current) return;
-      await room.localParticipant.setMicrophoneEnabled(true);
+      try {
+        await room.localParticipant.setMicrophoneEnabled(true);
+      } catch (error) {
+        throw new Error(mediaDeviceError(error, 'microphone'));
+      }
       if (attempt !== generation.current) { stopRoom(room); return; }
-      await room.localParticipant.setCameraEnabled(true);
+      try {
+        await room.localParticipant.setCameraEnabled(true);
+      } catch (error) {
+        setCameraEnabled(false);
+        setCameraUnavailable(true);
+        setError(mediaDeviceError(error, 'camera'));
+      }
       if (attempt !== generation.current) { stopRoom(room); return; }
       attachLocalVideo();
       setConnected(true);
@@ -199,7 +235,18 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       setState(room.remoteParticipants.size ? 'Connected — both participants have joined' : 'Connected — waiting for the other participant');
     } catch (e) {
       if (createdRoom) stopRoom(createdRoom);
-      if (attempt === generation.current) { setError(errMsg(e)); setState('Not connected'); }
+      if (attempt === generation.current) {
+        const message = errMsg(e);
+        if (recordingChoice === 'record' && message.toLowerCase().includes('elevenlabs transcription is unavailable')) {
+          recordingChoiceTouched.current = true;
+          setRecordingChoice('unrecorded');
+          setError('ElevenLabs transcription is unavailable, so this call was not recorded. The call can still continue without recording: review the selected option and press “Join or rejoin unrecorded call”.');
+          setState('Recording unavailable — choose unrecorded to join');
+        } else {
+          setError(message);
+          setState('Not connected');
+        }
+      }
     } finally { if (attempt === generation.current) setBusy(false); }
   };
   const stopRecording = async () => {
@@ -243,7 +290,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
     <div className={connected ? 'grid w-full gap-3 sm:grid-cols-2' : 'hidden'} data-testid="call-video-tiles">
       <div className="relative aspect-video overflow-hidden rounded-xl bg-slate-950">
         <div ref={localVideoRef} className="h-full w-full" data-testid="local-video" />
-        {!cameraEnabled && <span className="absolute inset-0 flex items-center justify-center bg-slate-900 text-sm text-white">Your camera is off</span>}
+        {!cameraEnabled && <span className="absolute inset-0 flex items-center justify-center bg-slate-900 px-4 text-center text-sm text-white">{cameraUnavailable ? 'Camera unavailable — call continuing with microphone audio only' : 'Your camera is off'}</span>}
         <span className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-white">You</span>
       </div>
       <div className="relative aspect-video overflow-hidden rounded-xl bg-slate-950">
@@ -277,7 +324,8 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} data-testid="consent-media" />I consent to microphone and camera access and transmission of my audio and video to the other participant through LiveKit Cloud for this call.</label>
       {availability.data?.recordingConsentEnabled ? (
         <>
-          <label className="flex items-start gap-3 text-sm"><input type="radio" name={`recording-choice-${c.id}`} checked={recordingChoice === 'record'} disabled={busy || availability.data.recordingMode === 'unrecorded'} onChange={() => { recordingChoiceTouched.current = true; setRecordingChoice('record'); }} data-testid="consent-record-call" />I agree to record this consultation for a private transcript that the assigned lawyer may use to prepare a reviewed document draft.</label>
+          <label className="flex items-start gap-3 text-sm"><input type="radio" name={`recording-choice-${c.id}`} checked={recordingChoice === 'record'} disabled={busy || availability.data.recordingMode === 'unrecorded' || platform.data?.dictationEnabled === false} onChange={() => { recordingChoiceTouched.current = true; setRecordingChoice('record'); }} data-testid="consent-record-call" />I agree to record this consultation for a private transcript that the assigned lawyer may use to prepare a reviewed document draft.</label>
+          {platform.data?.dictationEnabled === false && <p role="status" className="text-sm text-amber-800" data-testid="recording-transcription-unavailable">ElevenLabs transcription is currently unavailable, so the recorded-call option cannot start. Choose “Join without recording” to continue with video and microphone audio, without saving a recording or creating a transcript.</p>}
           <label className="flex items-start gap-3 text-sm"><input type="radio" name={`recording-choice-${c.id}`} checked={recordingChoice === 'unrecorded'} disabled={busy} onChange={() => { recordingChoiceTouched.current = true; setRecordingChoice('unrecorded'); }} data-testid="decline-recording" />Join without recording.</label>
           {recordingChoice === 'record' && availability.data.otherRecordingConsent !== true && availability.data.recordingMode === 'pending' && <p className="text-sm text-muted-foreground">Your consent is saved. The other participant must also opt in before a recorded room can be created.</p>}
           <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={recordingDisclosureAcknowledged} disabled={busy} onChange={(e) => setRecordingDisclosureAcknowledged(e.target.checked)} data-testid="consent-recording-disclosure" />I have read the recording disclosure and understand that choosing “Join without recording” is allowed.</label>
@@ -285,7 +333,7 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
       ) : (
         <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={recordingDisclosureAcknowledged} disabled={busy} onChange={(e) => setRecordingDisclosureAcknowledged(e.target.checked)} data-testid="consent-no-recording" />I understand this video call is not recorded by the app. I will not record the other participant without their explicit consent.</label>
       )}
-      <Button onClick={start} disabled={!availability.data?.canJoin || !consent || !recordingDisclosureAcknowledged || busy || (recordingChoice === 'record' && availability.data?.recordingConsentEnabled === true && availability.data.otherRecordingConsent !== true && availability.data.myRecordingConsent === true)} data-testid="button-join-call">{busy ? 'Connecting…' : recordingChoice === 'record' && availability.data?.recordingConsentEnabled ? 'Join recorded call' : 'Join or rejoin unrecorded call'}</Button>
+      <Button onClick={start} disabled={!availability.data?.canJoin || !consent || !recordingDisclosureAcknowledged || busy || recordingChoiceBlocked} data-testid="button-join-call">{busy ? 'Connecting…' : recordingChoice === 'record' && availability.data?.recordingConsentEnabled ? 'Join recorded call' : 'Join or rejoin unrecorded call'}</Button>
       {busy && <Button variant="outline" className="ml-2" onClick={leave}>Cancel connection</Button>}
     </>}
     {connected && <div className="flex flex-wrap gap-2">
@@ -301,7 +349,17 @@ export function ConsultationCall({ consultation, asLawyer }: { consultation: Con
         try {
           await roomRef.current?.localParticipant.setCameraEnabled(next);
           setCameraEnabled(next);
-        } catch { setError('The camera could not be changed. Check browser permissions.'); }
+          if (next) {
+            setCameraUnavailable(false);
+            setError('');
+          }
+        } catch (error) {
+          if (next) {
+            setCameraEnabled(false);
+            setCameraUnavailable(true);
+          }
+          setError(next ? mediaDeviceError(error, 'camera') : 'The camera could not be turned off. The call remains connected.');
+        }
       }} data-testid="button-toggle-camera">{cameraEnabled ? <><CameraOff className="mr-2 h-4 w-4" />Turn camera off</> : <><Camera className="mr-2 h-4 w-4" />Turn camera on</>}</Button>
       <Button variant="outline" onClick={speaker}>Enable speaker audio</Button>
       {availability.data?.recordingEnabled && <Button variant="destructive" onClick={stopRecording} disabled={busy} data-testid="button-stop-recording">Withdraw consent and end call</Button>}
