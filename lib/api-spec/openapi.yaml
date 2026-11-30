@@ -1627,6 +1627,7 @@ components:
         transcript: { type: string }
         callRecordingLanguageCode: { type: string }
         demo: { type: boolean }
+        testCheckoutAvailable: { type: boolean, description: "True only for the configured test client and lawyer pair when verified Razorpay Test Mode checkout is explicitly enabled." }
         brief:
           oneOf:
             - { $ref: "#/components/schemas/ConsultationBrief" }

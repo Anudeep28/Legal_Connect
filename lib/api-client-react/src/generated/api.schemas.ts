@@ -803,6 +803,8 @@ export interface Consultation {
   transcript: string;
   callRecordingLanguageCode: string;
   demo: boolean;
+  /** True only for the configured test client and lawyer pair when verified Razorpay Test Mode checkout is explicitly enabled. */
+  testCheckoutAvailable?: boolean;
   brief?: ConsultationBrief | null;
   createdAt: string;
 }

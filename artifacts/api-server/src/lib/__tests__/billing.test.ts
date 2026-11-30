@@ -318,10 +318,16 @@ test("refunded payment delivered before capture cannot grant document access", a
   assert.equal((await latestAccount(a.id)).documentCredits, 0);
 });
 
-test("consultations use snapshot fee, block demo payments and follow lawyer cancellation policy", async () => {
+test("consultations use snapshot fees, limit test checkout to the configured pair, and block demos", async () => {
   const owner = await user();
   const client = await user("client");
+  const otherOwner = await user("lawyer");
+  const otherClient = await user("client");
   const checkoutAdmin = await user("admin");
+  await db.update(accounts).set({ email: "test-lawyer@example.invalid" }).where(eq(accounts.id, owner.id));
+  await db.update(accounts).set({ email: "test-client@example.invalid" }).where(eq(accounts.id, client.id));
+  await db.update(accounts).set({ email: "different-lawyer@example.invalid" }).where(eq(accounts.id, otherOwner.id));
+  await db.update(accounts).set({ email: "different-client@example.invalid" }).where(eq(accounts.id, otherClient.id));
   await db.insert(auditLogs).values({
     id: randomUUID(),
     actorId: checkoutAdmin.id,
@@ -332,17 +338,79 @@ test("consultations use snapshot fee, block demo payments and follow lawyer canc
   await setConsultationCheckoutPaused(checkoutAdmin.id, false, "Automated test baseline");
   await db.delete(platformCompliance).where(eq(platformCompliance.id, "platform"));
   const lawyerId = randomUUID();
+  const otherLawyerId = randomUUID();
   await db.insert(lawyers).values({
     id: lawyerId, ownerId: owner.id, name: "Fixture", title: "Fixture", bio: "Fixture",
     practiceAreas: [], languages: [], experienceYears: 1, barCouncil: "Fixture", enrollmentNumber: randomUUID(),
     fee: 1200, city: "Fixture", availability: [1], approvalStatus: "approved",
   });
+  await db.insert(lawyers).values({
+    id: otherLawyerId, ownerId: otherOwner.id, name: "Other Fixture", title: "Advocate", bio: "Other fixture",
+    practiceAreas: [], languages: [], experienceYears: 1, barCouncil: "Fixture", enrollmentNumber: randomUUID(),
+    fee: 900, city: "Fixture", availability: [1], approvalStatus: "approved",
+  });
   const id = randomUUID();
+  const differentClientConsultationId = randomUUID();
+  const differentLawyerConsultationId = randomUUID();
+  const disabledTestGateConsultationId = randomUUID();
   await db.insert(consultations).values({
     id, userId: client.id, lawyerId, topic: "Fixture", mode: "chat", package: "consultation_document",
     fee: 1800, startsAt: new Date(Date.now() + DAY).toISOString(), endsAt: new Date(Date.now() + DAY + 1800000).toISOString(),
   });
+  await db.insert(consultations).values([
+    {
+      id: differentClientConsultationId, userId: otherClient.id, lawyerId, topic: "Different client",
+      mode: "chat", package: "consultation_only", fee: 1200,
+      startsAt: new Date(Date.now() + 2 * DAY).toISOString(), endsAt: new Date(Date.now() + 2 * DAY + 1800000).toISOString(),
+    },
+    {
+      id: differentLawyerConsultationId, userId: client.id, lawyerId: otherLawyerId, topic: "Different lawyer",
+      mode: "chat", package: "consultation_only", fee: 900,
+      startsAt: new Date(Date.now() + 3 * DAY).toISOString(), endsAt: new Date(Date.now() + 3 * DAY + 1800000).toISOString(),
+    },
+    {
+      id: disabledTestGateConsultationId, userId: client.id, lawyerId, topic: "Disabled test gate",
+      mode: "chat", package: "consultation_only", fee: 1200,
+      startsAt: new Date(Date.now() + 4 * DAY).toISOString(), endsAt: new Date(Date.now() + 4 * DAY + 1800000).toISOString(),
+    },
+  ]);
   await assert.rejects(createOrder(client, { plan: "consultation", consultationId: id }), /qualified counsel approves/);
+  const testEnvKeys = [
+    "RAZORPAY_TEST_CONSULTATION_CHECKOUT_ENABLED",
+    "RAZORPAY_TEST_CONSULTATION_CLIENT_EMAIL",
+    "RAZORPAY_TEST_CONSULTATION_LAWYER_EMAIL",
+  ] as const;
+  const previousTestEnv = new Map(testEnvKeys.map((key) => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, {
+      RAZORPAY_TEST_CONSULTATION_CHECKOUT_ENABLED: "true",
+      RAZORPAY_TEST_CONSULTATION_CLIENT_EMAIL: "test-client@example.invalid",
+      RAZORPAY_TEST_CONSULTATION_LAWYER_EMAIL: "test-lawyer@example.invalid",
+    });
+    await assert.rejects(
+      createOrder(otherClient, { plan: "consultation", consultationId: differentClientConsultationId }),
+      /configured client and lawyer accounts/,
+    );
+    await assert.rejects(
+      createOrder(client, { plan: "consultation", consultationId: differentLawyerConsultationId }),
+      /configured client and lawyer accounts/,
+    );
+    const testOrder = await createOrder(client, { plan: "consultation", consultationId: id });
+    assert.equal(testOrder.mode, "test");
+    assert.equal(testOrder.amount, 180000);
+
+    process.env.RAZORPAY_TEST_CONSULTATION_CHECKOUT_ENABLED = "false";
+    await assert.rejects(
+      createOrder(client, { plan: "consultation", consultationId: disabledTestGateConsultationId }),
+      /qualified counsel approves/,
+    );
+  } finally {
+    for (const key of testEnvKeys) {
+      const value = previousTestEnv.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
   await db.insert(platformCompliance).values({
     id: "platform",
     counselName: "Synthetic Counsel",

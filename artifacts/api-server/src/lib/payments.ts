@@ -6,6 +6,10 @@ import { credentials, razorpay, requireCheckout, providerPayment, type ProviderP
 import { DAY, DOCUMENT_PRICES, hasMonthlyAccess, unusedDocumentRefund } from "./payment-rules";
 import { hasLegalReviewApproval } from "./legal-review";
 import {
+  isAllowedTestConsultationPair,
+  isTestConsultationCheckoutConfigured,
+} from "./test-consultation-checkout";
+import {
   getConsultationCheckoutState,
   lockConsultationCheckoutControl,
   consultationCheckoutPausedError,
@@ -45,7 +49,8 @@ export async function createOrder(account: Account, input: Checkout, adminValida
   if (input.plan === "consultation" && (await getConsultationCheckoutState()).paused)
     throw new HttpError(503, consultationCheckoutPausedError());
   const config = adminValidation ? credentials() : requireCheckout();
-  if (input.plan === "consultation" && !(await hasLegalReviewApproval()))
+  const legalReviewApproved = input.plan !== "consultation" || await hasLegalReviewApproval();
+  if (input.plan === "consultation" && !legalReviewApproved && !isTestConsultationCheckoutConfigured(config.mode))
     throw new HttpError(503, "Paid consultation checkout is disabled until qualified counsel approves the current policies and contact details. No payment was taken.");
   if (adminValidation && !process.env.RAZORPAY_WEBHOOK_SECRET)
     throw new HttpError(503, "Configure the webhook signing secret before running payment verification.");
@@ -82,6 +87,12 @@ export async function createOrder(account: Account, input: Checkout, adminValida
       const [owner] = lawyer?.ownerId ? await tx.select().from(accounts).where(eq(accounts.id, lawyer.ownerId)) : [];
       if (!lawyer || lawyer.demo || lawyer.approvalStatus !== "approved" || !owner || owner.status !== "active")
         throw new HttpError(409, "The assigned lawyer is not currently accepting paid consultations.");
+      if (!legalReviewApproved && (
+        locked.role !== "client" ||
+        owner.role !== "lawyer" ||
+        !isAllowedTestConsultationPair(locked.email, owner.email, config.mode)
+      ))
+        throw new HttpError(503, "Test consultation checkout is limited to the configured client and lawyer accounts. No payment was taken.");
       amount = c.fee * 100;
     } else {
       if (account.role !== "lawyer" && !adminValidation) throw new HttpError(403, "Document plans require a lawyer account.");

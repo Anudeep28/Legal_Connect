@@ -81,6 +81,30 @@ The publishable key is included in the browser build; it is not a secret. Keep t
 
 The example keeps LiveKit video calls, audio-only recording, Twilio SMS verification, email, and push disabled until their production settings have been configured and tested. Follow [the LiveKit cutover guide](LIVEKIT.md) for provider setup, the private local-disk audio relay, and the two-device recording test. Keep recording disabled until current policies have legal approval and the provider test passes; both participants must separately consent.
 
+### Temporary consultation Test Mode for the named client/lawyer pair
+
+Normal paid consultation checkout stays closed until both Razorpay verification and qualified-counsel approval are recorded. If the owner explicitly needs to test before counsel review, the optional exception is limited to one configured client email and lawyer email, and only when Razorpay's verified mode and keys are Test Mode. It does not open general checkout.
+
+This still writes a test payment and paid consultation state into the production database. No real funds move, but the consultation is real production data and the lawyer can accept it. Enable it only for the controlled test, use the exact verified account emails, then turn it off and clear both email values afterward. Never use this exception with Live Mode credentials.
+
+Edit `/etc/consultwithlawyer/app.env` on the server; do not add account emails to Git or chat:
+
+```env
+RAZORPAY_TEST_CONSULTATION_CHECKOUT_ENABLED=true
+RAZORPAY_TEST_CONSULTATION_CLIENT_EMAIL=<exact client account email>
+RAZORPAY_TEST_CONSULTATION_LAWYER_EMAIL=<exact lawyer account email>
+```
+
+After updating the app image and configuration, recreate the container:
+
+```sh
+cd /opt/legal-connect
+sudo docker compose --env-file /etc/consultwithlawyer/frontend-build.env \
+  -f deploy/ubuntu/docker-compose.yml up -d --force-recreate app
+```
+
+When testing is complete, set `RAZORPAY_TEST_CONSULTATION_CHECKOUT_ENABLED=false`, clear both email values, and recreate the container again. The public `/api/platform` paid-checkout flag remains closed for everyone; only the authenticated client detail for this exact pair displays the test-only payment button.
+
 ## 4. Prepare persistent file storage
 
 The API container runs as UID/GID `10001`. Create a private host directory owned by that ID:

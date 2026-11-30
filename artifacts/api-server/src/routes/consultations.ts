@@ -2,13 +2,14 @@ import { Router, type IRouter, type RequestHandler } from "express";
 import { and, eq, asc } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { callsEnabled } from "../lib/communication-config";
-import { db, lawyers, consultations, messages, deliverables, reviews, notifications, callRecordingSessions } from "@workspace/db";
+import { db, accounts, lawyers, consultations, messages, deliverables, reviews, notifications, callRecordingSessions } from "@workspace/db";
 import * as api from "@workspace/api-zod";
 import { requireAccount, HttpError } from "../middlewares/access";
 import { accessibleConsultation, consultationRows, availableSlots, notify } from "../lib/legal";
 import { lockAccount } from "../lib/payments";
 import { normalizeBrief } from "../lib/action-plan";
 import { consultationRequestPausedError, lockConsultationCheckoutControl } from "../lib/consultation-checkout";
+import { isAllowedTestConsultationPair } from "../lib/test-consultation-checkout";
 
 export function createConsultationsRouter(dependencies: { authMiddlewares?: RequestHandler[] } = {}) {
 const router: IRouter = Router();
@@ -61,7 +62,30 @@ router.post("/consultations", async (req, res): Promise<void> => {
 
 router.get("/consultations/:id", async (req, res): Promise<void> => {
   const { id } = api.GetConsultationParams.parse(req.params);
-  res.json(api.GetConsultationResponse.parse(await accessibleConsultation(req.account, id)));
+  const consultation = await accessibleConsultation(req.account, id);
+  let testCheckoutAvailable = false;
+  if (
+    req.account.role === "client" &&
+    req.account.id === consultation.userId &&
+    consultation.lawyerOwnerId &&
+    !consultation.demo &&
+    consultation.status === "requested" &&
+    ["unpaid", "pending"].includes(consultation.paymentStatus) &&
+    new Date(consultation.startsAt).getTime() > Date.now()
+  ) {
+    const [lawyerOwner] = await db.select({
+      email: accounts.email,
+      role: accounts.role,
+      status: accounts.status,
+    }).from(accounts).where(eq(accounts.id, consultation.lawyerOwnerId));
+    testCheckoutAvailable = Boolean(
+      lawyerOwner &&
+      lawyerOwner.role === "lawyer" &&
+      lawyerOwner.status === "active" &&
+      isAllowedTestConsultationPair(req.account.email, lawyerOwner.email),
+    );
+  }
+  res.json(api.GetConsultationResponse.parse({ ...consultation, testCheckoutAvailable }));
 });
 
 router.patch("/consultations/:id", async (req, res): Promise<void> => {

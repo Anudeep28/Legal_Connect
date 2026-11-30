@@ -576,6 +576,7 @@ export const ListConsultationsResponseItem = zod.object({
   "transcript": zod.string(),
   "callRecordingLanguageCode": zod.string(),
   "demo": zod.boolean(),
+  "testCheckoutAvailable": zod.boolean().optional().describe('True only for the configured test client and lawyer pair when verified Razorpay Test Mode checkout is explicitly enabled.'),
   "brief": zod.union([zod.object({
   "whatHappened": zod.string(),
   "location": zod.string(),
@@ -649,6 +650,7 @@ export const CreateConsultationResponse = zod.object({
   "transcript": zod.string(),
   "callRecordingLanguageCode": zod.string(),
   "demo": zod.boolean(),
+  "testCheckoutAvailable": zod.boolean().optional().describe('True only for the configured test client and lawyer pair when verified Razorpay Test Mode checkout is explicitly enabled.'),
   "brief": zod.union([zod.object({
   "whatHappened": zod.string(),
   "location": zod.string(),
@@ -689,6 +691,7 @@ export const GetConsultationResponse = zod.object({
   "transcript": zod.string(),
   "callRecordingLanguageCode": zod.string(),
   "demo": zod.boolean(),
+  "testCheckoutAvailable": zod.boolean().optional().describe('True only for the configured test client and lawyer pair when verified Razorpay Test Mode checkout is explicitly enabled.'),
   "brief": zod.union([zod.object({
   "whatHappened": zod.string(),
   "location": zod.string(),
@@ -738,6 +741,7 @@ export const UpdateConsultationResponse = zod.object({
   "transcript": zod.string(),
   "callRecordingLanguageCode": zod.string(),
   "demo": zod.boolean(),
+  "testCheckoutAvailable": zod.boolean().optional().describe('True only for the configured test client and lawyer pair when verified Razorpay Test Mode checkout is explicitly enabled.'),
   "brief": zod.union([zod.object({
   "whatHappened": zod.string(),
   "location": zod.string(),
@@ -962,6 +966,7 @@ export const UpdateConsultationBriefResponse = zod.object({
   "transcript": zod.string(),
   "callRecordingLanguageCode": zod.string(),
   "demo": zod.boolean(),
+  "testCheckoutAvailable": zod.boolean().optional().describe('True only for the configured test client and lawyer pair when verified Razorpay Test Mode checkout is explicitly enabled.'),
   "brief": zod.union([zod.object({
   "whatHappened": zod.string(),
   "location": zod.string(),
