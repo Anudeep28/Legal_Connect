@@ -27,7 +27,9 @@ export default function Dashboard() {
 
 function DashboardInner({ me }: { me: Account }) {
   const [hideNotificationPreviews] = useNotificationPrivacy();
-  const consults = useListConsultations();
+  const consults = useListConsultations({
+    query: { refetchInterval: 10_000, refetchIntervalInBackground: false },
+  });
   const notifs = useListNotifications({ query: { queryKey: getListNotificationsQueryKey() } });
   const isLawyer = me.role === 'lawyer';
   const profile = useGetLawyerProfile({ query: { enabled: isLawyer, queryKey: getGetLawyerProfileQueryKey(), retry: false } });
