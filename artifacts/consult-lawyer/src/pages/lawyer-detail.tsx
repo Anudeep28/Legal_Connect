@@ -18,7 +18,16 @@ import { WEEKDAYS, fmtDate, inr } from '@/lib/format';
 
 export default function LawyerDetail() {
   const { id = '' } = useParams<{ id: string }>();
-  const lawyer = useGetLawyer(id, { query: { enabled: !!id, queryKey: getGetLawyerQueryKey(id) } });
+  const lawyer = useGetLawyer(id, {
+    query: {
+      enabled: !!id,
+      queryKey: getGetLawyerQueryKey(id),
+      staleTime: 0,
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: true,
+    },
+  });
   const reviews = useListLawyerReviews(id, { query: { enabled: !!id, queryKey: getListLawyerReviewsQueryKey(id) } });
   const platform = useGetPlatform();
   const [open, setOpen] = useState(false);

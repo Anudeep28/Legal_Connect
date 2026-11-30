@@ -54,7 +54,16 @@ export default function Lawyers() {
     sort,
   };
   const platform = useGetPlatform();
-  const lawyers = useListLawyers(params, { query: { queryKey: getListLawyersQueryKey(params), placeholderData: (prev) => prev } });
+  const lawyers = useListLawyers(params, {
+    query: {
+      queryKey: getListLawyersQueryKey(params),
+      placeholderData: (prev) => prev,
+      staleTime: 0,
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: true,
+    },
+  });
   const active = search || area !== 'all' || language !== 'all' || online;
 
   return (
@@ -117,7 +126,7 @@ export default function Lawyers() {
           action={<Button variant="outline" onClick={() => { setText(''); setLocation('/lawyers'); }}>Reset filters</Button>}
         />
       ) : (
-        <div className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 transition-opacity ${lawyers.isFetching ? 'opacity-60' : ''}`}>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {(lawyers.data ?? []).map((l, i) => <LawyerCard key={l.id} lawyer={l} index={i} />)}
         </div>
       )}
