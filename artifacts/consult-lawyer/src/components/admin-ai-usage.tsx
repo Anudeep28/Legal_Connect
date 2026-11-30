@@ -76,9 +76,9 @@ function formatDay(value: string) {
 
 function formatAudioDuration(seconds: number) {
   if (!Number.isFinite(seconds) || seconds <= 0) return 'Not reported';
-  const rounded = Math.round(seconds);
+  const rounded = Math.round(seconds * 1000) / 1000;
   const minutes = Math.floor(rounded / 60);
-  const remainder = rounded % 60;
+  const remainder = Number((rounded % 60).toFixed(3)).toLocaleString(undefined, { maximumFractionDigits: 3 });
   return minutes ? `${minutes}m ${remainder}s` : `${remainder}s`;
 }
 
@@ -185,7 +185,7 @@ export function AdminAiUsage() {
   return (
     <div className="space-y-5" data-testid="admin-ai-usage">
       <Notice>
-        This owner-only report stores daily counts and provider-reported token totals only. It never stores prompts, transcripts, or case facts, and these aggregates are deleted after {query.data.retentionDays} days. Requests include attempts that may have failed. Cost is an estimate only when token usage and both configured DeepSeek rates are available; ElevenLabs charges are not estimated without provider-reported billable usage.
+        This owner-only report stores daily counts, provider-reported token totals, and known audio durations only. It never stores audio, prompts, transcripts, or case facts, and these aggregates are deleted after {query.data.retentionDays} days. Requests include attempts that may have failed. Costs require known usage and configured rates. ElevenLabs estimates count the full submitted audio duration, including silence and each participant track separately, not the meeting's elapsed time.
       </Notice>
 
       <section className="space-y-4 rounded-3xl border bg-card p-5 md:p-7" data-testid="admin-ai-daily-limits">

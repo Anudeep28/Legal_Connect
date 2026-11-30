@@ -30,7 +30,7 @@ export function validRecordingDurationSeconds(value: unknown): number | null {
   if (typeof value !== "number" && typeof value !== "string") return null;
   if (typeof value === "string" && !/^\d+(?:\.\d+)?$/.test(value.trim())) return null;
   const seconds = Number(value);
-  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 15 * 60 * 60) return null;
+  if (!Number.isFinite(seconds) || seconds < 0.001 || seconds > 15 * 60 * 60) return null;
   return Math.round(seconds * 1000) / 1000;
 }
 
@@ -407,15 +407,20 @@ export async function processCallRecordingQueue(
           .where(eq(callRecordingTracks.id, track.id));
         continue;
       }
-      const billableAudioSeconds = validRecordingDurationSeconds(recording.duration);
+      let billableAudioSeconds = validRecordingDurationSeconds(recording.duration);
       const processed = await transcribePersistThenDelete(
         async () => {
           const lawyerOwnerId = lawyer?.ownerId;
           if (!lawyerOwnerId) throw new Error("lawyer_owner_missing");
           await reserveAiAttempt(lawyerOwnerId, "transcription");
-          const raw = session.provider === "livekit"
-            ? (await readLivekitAudio(track.recordingSid)).buffer
-            : await downloadTwilioRecording(track.recordingSid);
+          let raw: Buffer;
+          if (session.provider === "livekit") {
+            const storedAudio = await readLivekitAudio(track.recordingSid);
+            raw = storedAudio.buffer;
+            billableAudioSeconds = validRecordingDurationSeconds(storedAudio.duration);
+          } else {
+            raw = await downloadTwilioRecording(track.recordingSid);
+          }
           const compatible = await ensureCompatibleAudio(raw);
           if (compatible.buffer.length > MAX_RECORDING_BYTES) throw new Error("recording_too_large");
           const secondaryLanguageCodes = ["en", "mr"].filter((code) => code !== session.languageCode);

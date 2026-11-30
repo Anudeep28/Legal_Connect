@@ -184,7 +184,9 @@ export async function readLivekitAudio(id: string) {
     if (size > 80 * 1024 * 1024) throw new Error("audio_too_large");
     chunks.push(Buffer.from(chunk));
   }
-  return { buffer: pcmToWav(Buffer.concat(chunks)), offset: undefined, duration: Math.floor(size / 32000) };
+  // Egress is 16 kHz, signed 16-bit mono PCM. Use the actual stored bytes,
+  // retaining fractions of a second for usage rather than the queue's integer duration.
+  return { buffer: pcmToWav(Buffer.concat(chunks)), offset: undefined, duration: size / 32000 };
 }
 export async function discardCapture(capture: Capture) {
   if (capture.egressId && !capture.providerEndedAt) {

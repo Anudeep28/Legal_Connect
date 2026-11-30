@@ -14,7 +14,7 @@ import { AccessToken, EgressInfo, TrackInfo, TrackType, TrackSource } from "live
 import { and, eq, inArray } from "drizzle-orm";
 import {
   db, pool, accounts, lawyers, consultations, callRecordingConsents,
-  callRecordingSessions, callRecordingTracks, livekitAudioCaptures,
+  callRecordingSessions, callRecordingTracks, livekitAudioCaptures, aiUsageDaily,
 } from "@workspace/db";
 import { audioTrackEgressRequest } from "../livekit-provider";
 import { startAudioCapture, storeEgressEvent, isExpectedAudioEgress } from "../livekit-recording-lifecycle";
@@ -197,6 +197,14 @@ test("both speakers' signed audio streams persist, transcribe, and are deleted",
   } });
   assert.equal(calls.length, 2);
   assert.equal(calls[0].toString("ascii", 0, 4), "RIFF");
+  const [usage] = await db.select().from(aiUsageDaily).where(and(
+    eq(aiUsageDaily.accountId, lawyerId), eq(aiUsageDaily.provider, "elevenlabs"),
+  ));
+  const expectedSeconds = calls.reduce((total, wav) =>
+    total + Math.round(wav.readUInt32LE(40) / wav.readUInt32LE(28) * 1000) / 1000, 0);
+  assert.ok(expectedSeconds > 0 && expectedSeconds < 1, "fixture retains fractional audio seconds");
+  assert.equal(usage.audioUsageRequests, 2, "each submitted participant track is counted");
+  assert.equal(usage.audioSeconds, expectedSeconds, "usage measures submitted PCM, not truncated queue durations");
   for (const exportTrack of [client, lawyer]) {
     await waitForStatus(exportTrack.row.id, "deleted");
     await assert.rejects(new ObjectStorageService().getObjectEntityFile(exportTrack.row.objectPath), ObjectNotFoundError);

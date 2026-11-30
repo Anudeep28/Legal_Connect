@@ -232,7 +232,7 @@ export async function recordAiProviderSuccess(
     Number.isSafeInteger(usage.inputTokens) && usage.inputTokens >= 0 &&
     Number.isSafeInteger(usage.outputTokens) && usage.outputTokens >= 0 ? usage : null;
   const audioSeconds = provider === "elevenlabs" && usage && "audioSeconds" in usage &&
-    Number.isFinite(usage.audioSeconds) && usage.audioSeconds > 0 && usage.audioSeconds <= 15 * 60 * 60
+    Number.isFinite(usage.audioSeconds) && usage.audioSeconds >= 0.001 && usage.audioSeconds <= 15 * 60 * 60
     ? Math.round(usage.audioSeconds * 1000) / 1000
     : null;
   const cost = provider === "deepseek"

@@ -202,6 +202,9 @@ export async function transcribeWithElevenLabs(
 }
 
 export type CallTrackTranscription = {
+  // The synchronous STT response has transcript/word timing metadata, not a
+  // billable duration. Never derive cost from the last word: silence is billed.
+  // The recording worker records the submitted track's measured duration.
   text: string;
   languageCode: string | null;
   words: Array<{ text: string; startSeconds: number; endSeconds: number; languageCode?: string }>;

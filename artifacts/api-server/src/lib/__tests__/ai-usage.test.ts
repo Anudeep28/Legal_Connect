@@ -431,6 +431,45 @@ test("monthly AI alerts use known estimates, disclose partial coverage, and dedu
   assert.equal(alerts.length, 2, "one warning and one reached alert are created, without duplicates");
 });
 
+test("ElevenLabs estimates contribute to monthly alerts while unknown audio stays unpriced", async () => {
+  const configId = `${prefix}-audio-budget`;
+  const now = new Date("2096-10-18T12:00:00.000Z");
+  const oldRate = process.env.ELEVENLABS_USD_PER_AUDIO_HOUR;
+  try {
+    await saveAdminAiUsageBudgetConfig({
+      enabled: true, monthlyBudgetUsd: 0.1, warningPercent: 80,
+    }, ownerId, now, configId);
+    await insertUsageRow(pricedLawyerId, "elevenlabs", "2096-10-18", 2, 0, null);
+    process.env.ELEVENLABS_USD_PER_AUDIO_HOUR = "0.20";
+    await recordAiProviderSuccess(pricedLawyerId, "transcription", { audioSeconds: 1800 }, now, configId);
+    await recordAiProviderSuccess(pricedLawyerId, "transcription", null, now, configId);
+    const state = await getAdminAiUsageBudgetState(now, configId);
+    assert.equal(state.currentMonthEstimatedUsd, 0.1);
+    assert.equal(state.pricedRequests, 1);
+    assert.equal(state.requests, 2);
+    assert.equal(state.costCoverage, "partial");
+    assert.equal(state.alertLevel, "reached");
+    const report = GetAdminAiUsageResponse.parse(await getAdminAiUsage(7, now));
+    const row = report.rows.find((row) => row.provider === "elevenlabs" &&
+      row.lawyerId === pricedLawyerId && row.day.toISOString().startsWith("2096-10-18"));
+    assert.equal(row?.audioSeconds, 1800);
+    assert.equal(row?.audioUsageRequests, 1);
+    assert.equal(row?.estimatedCostUsd, 0.1);
+    const alerts = await db.select().from(notifications)
+      .where(like(notifications.eventKey, `ai-usage-budget:${configId}:%`));
+    assert.equal(alerts.length, 2);
+    assert.ok(alerts.every((alert) => alert.body.includes("not counted as zero")));
+  } finally {
+    if (oldRate === undefined) delete process.env.ELEVENLABS_USD_PER_AUDIO_HOUR;
+    else process.env.ELEVENLABS_USD_PER_AUDIO_HOUR = oldRate;
+    await db.delete(notifications).where(like(notifications.eventKey, `ai-usage-budget:${configId}:%`));
+    await db.delete(aiUsageBudget).where(eq(aiUsageBudget.id, configId));
+    await db.delete(aiUsageDaily).where(and(
+      eq(aiUsageDaily.accountId, pricedLawyerId), eq(aiUsageDaily.day, "2096-10-18"),
+    ));
+  }
+});
+
 test("unpriced AI requests stay unavailable rather than becoming zero spend", async () => {
   await saveAdminAiUsageBudgetConfig({
     enabled: true,

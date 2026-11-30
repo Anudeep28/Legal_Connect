@@ -96,6 +96,13 @@ the rate shown for your account and model. Leave it empty when you do not know
 the applicable rate; estimated costs remain unavailable rather than zero.
 ElevenLabs' [API pricing page](https://elevenlabs.io/pricing/api) currently
 lists Scribe v3 at $0.20 per audio hour, but plan/account rates can differ.
+Two participant tracks sent separately count separately, even when they overlap
+in the meeting. Estimates cover successful track submissions with known
+duration; dictation and uncertain failures without measured usage remain
+unpriced. Existing usage is not retroactively assigned a cost when a rate is set.
+The audio-usage counters are additive schema changes: back up PostgreSQL and
+apply the current schema using the steps in [the deployment guide](README.md#5-build-the-docker-image-and-apply-the-schema)
+before restarting the updated app.
 
 Remove obsolete `TWILIO_CALLS_ENABLED` and `TWILIO_CALL_RECORDING_ENABLED`.
 Do not remove `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, or Verify settings if you
