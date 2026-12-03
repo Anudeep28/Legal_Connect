@@ -15,7 +15,9 @@ const clientId = `${prefix}_client`;
 const otherClientId = `${prefix}_other`;
 const ownerId = `${prefix}_owner`;
 const otherAdminId = `${prefix}_admin`;
-const accountIds = [clientId, otherClientId, ownerId, otherAdminId];
+const suspendedId = `${prefix}_suspended`;
+const activeAccountIds = [clientId, otherClientId, ownerId, otherAdminId];
+const accountIds = [...activeAccountIds, suspendedId];
 let server: ReturnType<ReturnType<typeof express>["listen"]>;
 let baseUrl = "";
 let activeRequirements = [{
@@ -29,11 +31,18 @@ let activeRequirements = [{
 
 before(async () => {
   await db.insert(accounts).values([
-    { id: clientId, email: `${clientId}@example.com`, name: "Policy Client" },
+    { id: clientId, email: `${clientId}@example.com`, name: '=HYPERLINK("https://example.com")' },
     { id: otherClientId, email: `${otherClientId}@example.com`, name: "Other Policy Client" },
     { id: ownerId, email: `${ownerId}@example.com`, name: "Policy Owner", role: "admin" },
     { id: otherAdminId, email: `${otherAdminId}@example.com`, name: "Other Policy Admin", role: "admin" },
+    { id: suspendedId, email: `${suspendedId}@example.com`, name: "Suspended Policy User", status: "suspended" },
   ]);
+  await db.insert(policyAcceptances).values({
+    accountId: suspendedId,
+    policyKey: "terms",
+    revisionId: "terms-suspended-user-v1",
+    contentFingerprint: "suspended-user-fingerprint",
+  });
   await db.insert(auditLogs).values({
     id: randomUUID(),
     actorId: ownerId,
@@ -77,6 +86,12 @@ async function call(path: string, accountId: string, init: RequestInit = {}) {
     },
   });
   return { response, body: await response.json() as any };
+}
+
+async function requestCsv(accountId: string) {
+  return fetch(`${baseUrl}/admin/policy-acceptances/export`, {
+    headers: { "x-test-account": accountId },
+  });
 }
 
 after(async () => {
@@ -152,8 +167,36 @@ test("only the owner admin can see active accounts still awaiting acceptance", a
   assert.equal(report.response.status, 200);
   const terms = report.body.policies.find((item: { policyKey: string }) => item.policyKey === "terms");
   assert.ok(terms);
-  assert.ok(terms.accountCount >= accountIds.length);
+  assert.ok(terms.accountCount >= activeAccountIds.length);
   assert.ok(terms.pendingAccounts.some((account: { accountId: string }) => account.accountId === otherClientId));
   assert.ok(terms.pendingAccounts.some((account: { accountId: string }) => account.accountId === clientId));
   assert.ok(terms.acceptedCount >= 0);
+});
+
+test("owner-only CSV includes accepted history and current pending revisions", async () => {
+  const deniedClient = await requestCsv(clientId);
+  assert.equal(deniedClient.status, 403);
+  const deniedAdmin = await requestCsv(otherAdminId);
+  assert.equal(deniedAdmin.status, 403);
+
+  const download = await requestCsv(ownerId);
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get("content-type") ?? "", /^text\/csv; charset=utf-8/i);
+  assert.match(download.headers.get("content-disposition") ?? "", /^attachment; filename="policy-acceptance-status-\d{4}-\d{2}-\d{2}\.csv"$/);
+  assert.equal(download.headers.get("cache-control"), "no-store");
+  const responseBytes = Buffer.from(await download.arrayBuffer());
+  const csv = responseBytes.toString("utf8");
+
+  assert.deepEqual(responseBytes.subarray(0, 3), Buffer.from([0xef, 0xbb, 0xbf]));
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.ok(csv.includes('"terms-acceptance-test-v1"'));
+  assert.ok(csv.includes('"fingerprint-v1"'));
+  assert.ok(csv.includes('"accepted"'));
+  assert.match(csv, /"accepted","20\d{2}-\d{2}-\d{2}T[^"]+Z"/);
+  assert.ok(csv.includes('"terms-acceptance-test-v2"'));
+  assert.ok(csv.includes('"pending",""'));
+  assert.ok(csv.includes("\"'=HYPERLINK(\"\"https://example.com\"\")\""));
+  assert.ok(!csv.includes(suspendedId));
+  assert.ok(!csv.toLowerCase().includes("consultation"));
+  assert.ok(!csv.toLowerCase().includes("case details"));
 });

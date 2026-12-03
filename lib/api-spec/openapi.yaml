@@ -916,6 +916,18 @@ paths:
               schema: { $ref: "#/components/schemas/AdminPolicyAcceptances" }
         "403":
           description: Owner-designated administrator access required
+  /admin/policy-acceptances/export:
+    get:
+      operationId: exportAdminPolicyAcceptances
+      description: Download accepted policy history for active accounts and pending current approved material revisions. Excludes consultation and case details.
+      responses:
+        "200":
+          description: CSV file containing current and retained policy acceptance records for active accounts
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        "403":
+          description: Owner-designated administrator access required
   /admin/consultation-checkout:
     put:
       operationId: updateAdminConsultationCheckout

@@ -1958,6 +1958,12 @@ export const GetAdminPolicyAcceptancesResponse = zod.object({
 })
 
 
+/**
+ * Download accepted policy history for active accounts and pending current approved material revisions. Excludes consultation and case details.
+ */
+export const ExportAdminPolicyAcceptancesResponse = zod.unknown()
+
+
 export const updateAdminConsultationCheckoutBodyReasonMin = 3;
 export const updateAdminConsultationCheckoutBodyReasonMax = 500;
 
