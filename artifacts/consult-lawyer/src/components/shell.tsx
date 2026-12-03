@@ -53,7 +53,7 @@ export function SiteHeader() {
   const notifs = useListNotifications({ query: { enabled: signedIn, queryKey: getListNotificationsQueryKey(), refetchInterval: 30000 } });
   const unread = (notifs.data ?? []).filter((n) => !n.read).length;
   const name = me?.name || user?.fullName || 'Account';
-  const isPolicyPage = ['/privacy', '/disclaimer', '/terms', '/refund-policy'].includes(location);
+  const isPolicyPage = ['/privacy', '/disclaimer', '/terms', '/refund-policy', '/pricing-policy'].includes(location);
 
   const appLinks = signedIn
     ? [
@@ -196,7 +196,7 @@ export function SiteFooter() {
         </div>
         <FooterCol title="Clients" links={[['/lawyers', 'Find a lawyer'], ['/templates', 'Legal templates'], ['/plans', 'Plans']]} />
         <FooterCol title="Advocates" links={[['/for-lawyers', 'Why join'], ['/lawyer/profile', 'Apply'], ['/documents', 'Document workspace']]} />
-        <FooterCol title="Policies" links={[['/terms', 'Terms of Service'], ['/privacy', 'Privacy Policy'], ['/disclaimer', 'Disclaimer'], ['/refund-policy', 'Refund and Cancellation Policy']]} />
+        <FooterCol title="Policies" links={[['/terms', 'Terms of Service'], ['/privacy', 'Privacy Policy'], ['/disclaimer', 'Disclaimer'], ['/refund-policy', 'Refund and Cancellation Policy'], ['/pricing-policy', 'Pricing Policy']]} />
       </div>
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-6 py-5 font-mono text-[11px] uppercase tracking-widest text-white/45 md:flex-row md:justify-between">

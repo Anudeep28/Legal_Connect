@@ -35,6 +35,7 @@ const pageCases = [
   { path: '/disclaimer', title: 'Disclaimer', key: 'disclaimer' },
   { path: '/terms', title: 'Terms of Service', key: 'terms' },
   { path: '/refund-policy', title: 'Refund & Cancellation Policy', key: 'refunds' },
+  { path: '/pricing-policy', title: 'Pricing Policy', key: 'pricing' },
 ] as const;
 
 function renderPolicy(path: string, title: string) {
@@ -52,6 +53,7 @@ it.each(pageCases)('$title exposes a clear landmark and ordered headings', ({ pa
   const { container } = renderPolicy(path, title);
   const main = screen.getByRole('main');
   expect(within(main).getByRole('heading', { level: 1, name: title })).toBeTruthy();
+  expect(screen.getByTestId('link-skip-policy')).toBeTruthy();
   const article = within(main).getByRole('article', { name: title });
   expect(screen.getByRole('contentinfo')).toBeTruthy();
 
@@ -64,10 +66,16 @@ it.each(pageCases)('$title exposes a clear landmark and ordered headings', ({ pa
   }
 
   const policyNav = screen.getByRole('navigation', { name: 'Policies links' });
-  for (const label of ['Terms of Service', 'Privacy Policy', 'Disclaimer', 'Refund and Cancellation Policy']) {
+  for (const label of ['Terms of Service', 'Privacy Policy', 'Disclaimer', 'Refund and Cancellation Policy', 'Pricing Policy']) {
     expect(within(policyNav).getByRole('link', { name: label })).toBeTruthy();
   }
   expect(container.querySelector('main')).toBe(main);
+});
+
+it('shows the Pricing Policy as pending counsel review', () => {
+  renderPolicy('/pricing-policy', 'Pricing Policy');
+  expect(screen.getByTestId('policy-review-status').textContent).toBe('Pending counsel review');
+  expect(screen.getByRole('navigation', { name: 'Policy sections' })).toBeTruthy();
 });
 
 it.each(pageCases)('$title keeps every policy block in the print layout', ({ path, title, key }) => {

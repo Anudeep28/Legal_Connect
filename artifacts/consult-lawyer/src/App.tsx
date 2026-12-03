@@ -207,6 +207,7 @@ function AppRoutes() {
             <Route path="/disclaimer">{() => <Policy path="/disclaimer" />}</Route>
             <Route path="/terms">{() => <Policy path="/terms" />}</Route>
             <Route path="/refund-policy">{() => <Policy path="/refund-policy" />}</Route>
+            <Route path="/pricing-policy">{() => <Policy path="/pricing-policy" />}</Route>
             <Route component={NotFound} />
           </Switch>
         </RoutedErrorBoundary>

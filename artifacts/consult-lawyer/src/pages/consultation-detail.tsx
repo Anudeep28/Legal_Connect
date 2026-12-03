@@ -126,6 +126,7 @@ export function ConsultationPayment({ c }: { c: Consultation }) {
         ? 'Paid consultation checkout is temporarily paused by the platform. No payment will be taken. Please check back later.'
         : 'Paid consultations open only after Razorpay verification and qualified-counsel approval of the current policies and contact details.'}</p>}
       <p className="mt-2 text-sm">Consultation refunds require lawyer cancellation. Client cancellation is not refundable, subject to applicable law.</p>
+      <p className="mt-2 text-sm"><Link href="/pricing-policy" className="underline">Pricing Policy</Link> · <Link href="/refund-policy" className="underline">Refund &amp; Cancellation Policy</Link></p>
     </Notice>
     <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
       <AlertDialogContent>

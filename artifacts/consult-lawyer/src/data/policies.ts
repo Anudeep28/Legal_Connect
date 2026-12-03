@@ -605,6 +605,50 @@ This Disclaimer is governed by the laws of India. Any disputes arising from this
 
 For questions about this Disclaimer: support@consultwithlawyer.in`,
   }],
+  pricing: [{
+    revisionId: 'pricing-2026-12-04',
+    effectiveDate: '2026-12-04',
+    reviewStatus: 'pending-review',
+    content: `PRICING POLICY
+
+Last updated: 4 December 2026
+
+This policy explains how prices are displayed for services on the Consult with Lawyer platform operated by Eneru Technologies. It is an informational draft pending qualified counsel review, not legal advice. Please review the amount shown before confirming any purchase.
+
+1. CONSULTATION FEES
+
+1.1. Each Lawyer sets the listed fee for one 30-minute consultation. The fee is shown in Indian Rupees (INR) on the Lawyer's profile.
+1.2. If an optional document package is selected, the Lawyer's profile may show a document-fee percentage. The complete amount for the selected package is displayed before the Client submits a request or proceeds to payment.
+1.3. The displayed consultation amount is for the selected 30-minute session. It is not a per-minute rate. Any separate engagement or work beyond the Platform booking must be discussed and agreed directly with the Lawyer before that work begins.
+1.4. A saved consultation request is not a charge or confirmed appointment. If checkout is enabled, payment is collected through the Platform's Razorpay checkout before the Lawyer can accept. A verified payment alone does not confirm an appointment; the Lawyer must accept the request.
+
+2. DOCUMENT WORKSPACE PRICES
+
+2.1. The free trial allows new-document creation for two days from account creation.
+2.2. A single document credit is ₹10 and covers one new document. Duplicating a document counts as creating a new document.
+2.3. The document plan is ₹499 for 30 days of unlimited new documents. It is a one-time purchase and does not renew automatically.
+2.4. Editing and exporting existing documents remain available after a trial or paid plan expires. Any separate AI usage charges, allowances, or availability are shown in the Platform and are not included as unlimited AI use by the document plan.
+
+3. CURRENCY, TAXES, AND PRICE CHANGES
+
+3.1. Platform prices are shown in INR. Applicable taxes are included unless the relevant price display says otherwise.
+3.2. Prices may be updated for future purchases. The amount shown in the final order summary before payment is the amount to review and accept. Do not proceed if the checkout amount differs from the price you intended to purchase; contact support@consultwithlawyer.in with the order reference if available.
+3.3. A displayed offer or plan applies only to the service and duration described with it. A price change does not alter a purchase already verified by the Platform.
+
+4. PAYMENT STATUS AND ERRORS
+
+4.1. Checkout may be unavailable until the required payment-provider verification and, for paid consultations, qualified-counsel approval are complete. A disabled checkout does not create a payment obligation.
+4.2. A payment is treated as paid only after the Platform verifies it with Razorpay. If a payment is pending, timed out, or its result is unclear, check Payment history before trying again. If two captured charges appear for the same order, contact support@consultwithlawyer.in with the order and payment references so the records can be checked. Do not send passwords, one-time codes, full card numbers, or other payment credentials.
+4.3. Refund eligibility and processing are governed by the Refund & Cancellation Policy and applicable law. A pending provider response is not confirmation that a payment or refund has completed.
+
+5. PAYMENT QUESTIONS
+
+For pricing or payment questions, contact support@consultwithlawyer.in with the order reference if available. You may also submit a payment grievance through the in-app Grievances page. Do not include passwords, one-time codes, or full card numbers.
+
+6. RELATED POLICIES
+
+Read this policy together with the Terms of Service and Refund & Cancellation Policy. The Refund & Cancellation Policy explains eligibility for refunds; this Pricing Policy does not expand or reduce those rules.`,
+  }],
 };
 
 // Add a new provider revision without editing or re-approving any historical
@@ -641,6 +685,27 @@ for (const key of ['terms', 'privacy', 'disclaimer']) {
   });
 }
 
+// A new immutable Terms revision records the cyber-safety and conduct clauses.
+// It intentionally remains pending until qualified counsel reviews this exact text.
+{
+  const previous = policyRevisionHistory.terms!.at(-1)!;
+  const content = previous.content.replace(
+    /8\. PROHIBITED CONDUCT\n\n[\s\S]*?(?=\n9\. LIMITATION OF LIABILITY)/,
+    `8. CYBERSECURITY, ACCEPTABLE USE AND CLIENT AND LAWYER CONDUCT
+
+8.1. Account security: Use only your own account, keep sign-in links and one-time codes private, sign out on shared devices, and tell us promptly if you suspect unauthorized access. We will never ask you to send your password, one-time code, or full payment credentials by chat or email.
+8.2. Cybersecurity: You must not access another person's account, consultation, document, or Platform system without authorization; bypass access controls; probe, disrupt, or overload the Platform; scrape or bulk-download private information; introduce malware or phishing links; collect credentials; impersonate another person; or disclose another user's private or legal-matter information without authorization or a lawful basis. Do not test or exploit a suspected weakness. Report a suspected security issue promptly to support@consultwithlawyer.in, with only the information needed to identify the affected feature. Do not include case facts, credentials, payment details, or copies of private legal documents in an initial report.
+8.3. Respectful conduct: Clients and Lawyers must communicate professionally and must not threaten, harass, stalk, discriminate against, sexually harass, coerce, blackmail, or defraud one another. Do not submit malicious or knowingly false material, misuse another person's identity, or pressure someone to disclose unrelated sensitive information.
+8.4. Financial conduct: Lawyers must accurately display their Platform consultation fee and any document add-on, must not promise a legal outcome, and must not demand an undisclosed Platform-related charge or ask a Client to bypass the displayed checkout. Clients must review the displayed total and must not use messages or another account to evade Platform payment controls. Any separate legal engagement beyond the booked Platform service should have its scope and fee agreed directly with the Lawyer before that work begins.
+8.5. Privacy and reporting: Share only information needed for the consultation and do not disclose the other participant's matter information outside the engagement except with authorization or as required by law. Clients may report a service concern through the in-app Grievances page; Clients and Lawyers may contact support@consultwithlawyer.in about safety, account access, or suspected security issues. Do not include unnecessary case details or credentials. We may review relevant records to address a report as described in the Privacy Policy and may restrict access for a suspected violation, subject to applicable law and any required notice.`);
+  policyRevisionHistory.terms!.push({
+    revisionId: 'terms-2026-12-04-client-safety',
+    effectiveDate: '2026-12-04',
+    reviewStatus: 'pending-review',
+    content,
+  });
+}
+
 export const policies: Record<string, string> = Object.fromEntries(
   Object.entries(policyRevisionHistory).map(([key, revisions]) => [
     key,
@@ -672,4 +737,5 @@ export const policyTitles: Record<string, string> = {
   privacy: 'Privacy Policy',
   refunds: 'Refund & Cancellation Policy',
   disclaimer: 'Disclaimer',
+  pricing: 'Pricing Policy',
 };

@@ -30,8 +30,12 @@ const viteConfigSource = readFileSync(
   new URL("../../../../consult-lawyer/vite.config.ts", import.meta.url),
   "utf8",
 );
+const marketplaceSource = readFileSync(
+  new URL("../../routes/marketplace.ts", import.meta.url),
+  "utf8",
+);
 
-function readPolicy(name: "terms" | "privacy" | "disclaimer" | "refunds"): string {
+function readPolicy(name: "terms" | "privacy" | "disclaimer" | "refunds" | "pricing"): string {
   // Disclosures must hold for the revision users currently see.
   const content = policies[name];
   assert.ok(content, `Could not find the ${name} policy`);
@@ -42,6 +46,7 @@ const privacy = readPolicy("privacy");
 const terms = readPolicy("terms");
 const refunds = readPolicy("refunds");
 const disclaimer = readPolicy("disclaimer");
+const pricing = readPolicy("pricing");
 
 test("public privacy and disclaimer disclosures match configured providers", () => {
   for (const text of [privacy, disclaimer]) {
@@ -96,8 +101,41 @@ test("consultation checkout waits for counsel without changing client rights or 
   assert.match(simplePagesSource, /A previous approval does not carry forward to changed wording/i);
 });
 
+test("new security, conduct, pricing, and payment disclosures stay review-pending", () => {
+  for (const phrase of [
+    "bypass access controls",
+    "malware or phishing links",
+    "threaten, harass, stalk, discriminate",
+    "bypass the displayed checkout",
+    "Clients may report a service concern through the in-app Grievances page",
+  ]) assert.ok(terms.toLowerCase().includes(phrase.toLowerCase()), `Terms should include: ${phrase}`);
+
+  for (const phrase of [
+    "30-minute consultation",
+    "₹10",
+    "₹499 for 30 days",
+    "does not renew automatically",
+    "check Payment history before trying again",
+    "two captured charges",
+    "Refund & Cancellation Policy",
+  ]) assert.ok(pricing.includes(phrase), `Pricing Policy should include: ${phrase}`);
+
+  assert.equal(policyRevisionHistory.terms.at(-1)?.revisionId, "terms-2026-12-04-client-safety");
+  assert.equal(policyRevisionHistory.terms.at(-1)?.reviewStatus, "pending-review");
+  assert.equal(policyRevisionHistory.pricing.at(-1)?.reviewStatus, "pending-review");
+  assert.equal(getPolicyReviewStatus(policyRevisionHistory.pricing.at(-1), true), "pending-review");
+  assert.match(pricing, /not legal advice/i);
+  assert.match(pricing, /does not create a payment obligation/i);
+  assert.match(refunds, /Client-initiated cancellations do not qualify for a consultation refund/i);
+  assert.match(refunds, /Unused document credits: Refundable within 7 days/i);
+  assert.match(marketplaceSource, /price:\s*10\b/);
+  assert.match(marketplaceSource, /price:\s*499\b/);
+  assert.match(pricing, /₹10/);
+  assert.match(pricing, /₹499/);
+});
+
 test("policy revisions carry dates, review status, and retained wording", () => {
-  for (const key of ["terms", "privacy", "refunds", "disclaimer"]) {
+  for (const key of ["terms", "privacy", "refunds", "disclaimer", "pricing"]) {
     const revisions = policyRevisionHistory[key];
     assert.ok(revisions.length > 0, `${key} should have a published revision`);
     assert.equal(policies[key], revisions.at(-1)?.content, `${key} should render its latest revision`);
@@ -163,6 +201,13 @@ test("signed-out visitors can open every policy from the footer or directly", ()
       key: "refunds",
       title: "Refund & Cancellation Policy",
       contentHeading: "REFUND & CANCELLATION POLICY",
+    },
+    {
+      path: "/pricing-policy",
+      footerLabel: "Pricing Policy",
+      key: "pricing",
+      title: "Pricing Policy",
+      contentHeading: "PRICING POLICY",
     },
   ];
   const routesStart = appSource.indexOf("function AppRoutes()");

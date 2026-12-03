@@ -71,8 +71,12 @@ export function Plans() {
       <PageHeader eyebrow="Plans for advocates" title={<>Document plans, <span className="italic text-primary">priced plainly</span></>} sub="Plans cover the document workspace: templates, dictation and AI drafting. Consultation fees are set by each lawyer per 30 minutes." />
       {me && <TrialNotice me={me} />}
       <Notice icon={<Info />} className="mb-8">{paymentsEnabled
-        ? <>Payments are processed by Razorpay. Access starts only after server verification. The ₹499 plan lasts 30 days with no automatic renewal. Unused document purchases are refundable within seven days. <Link href="/refund-policy" className="underline">Refund rules</Link>.</>
-        : <>Checkout is <strong>disabled pending Razorpay verification</strong>. Plans cannot be purchased yet. Adding credentials alone will not enable payments.</>}</Notice>
+        ? <>Payments are processed by Razorpay. Access starts only after server verification. The ₹499 plan lasts 30 days with no automatic renewal. Unused document purchases are refundable within seven days. </>
+        : <>Checkout is <strong>disabled pending Razorpay verification</strong>. Plans cannot be purchased yet. Adding credentials alone will not enable payments. </>}
+        <Link href="/pricing-policy" className="underline">Pricing Policy</Link>
+        {' · '}
+        <Link href="/refund-policy" className="underline">Refund rules</Link>.
+      </Notice>
       {me?.role === 'admin' && <Notice icon={<Info />} className="mb-8">
         <p><strong>Administrator verification only.</strong> After dedicated Razorpay keys and the signed webhook are configured, run a ₹10 verification purchase here. Test-mode checkout does not move real funds; live-mode checkout charges ₹10. This does not enable general checkout.</p>
         <Button variant="outline" className="mt-3" disabled={checkout.pending} onClick={() => {
@@ -447,6 +451,7 @@ const policyMap: Record<string, { key: string; title: string; context: string }>
   '/disclaimer': { key: 'disclaimer', title: 'Disclaimer', context: 'Video consultations transmit live camera video and audio through LiveKit Cloud. Recording is disabled by default; if enabled, both participants must separately consent, and only microphone audio tracks are exported to private app storage. Camera video is excluded. Review AI-generated text and transcripts before relying on them.' },
   '/terms': { key: 'terms', title: 'Terms of Service', context: 'This is a separate pilot. Paid consultation checkout stays disabled until both Razorpay verification and qualified-counsel approval are recorded. Illustrative demo profiles cannot take payments. Clients retain rights to their legal content.' },
   '/refund-policy': { key: 'refunds', title: 'Refund & Cancellation Policy', context: 'Owner-selected rules: consultation refunds for lawyer cancellation only; unused document purchases refundable within seven days, subject to mandatory applicable law. Paid consultation checkout remains closed until Razorpay verification and counsel approval are complete.' },
+  '/pricing-policy': { key: 'pricing', title: 'Pricing Policy', context: 'This informational pricing policy is a draft pending qualified counsel review and is not legal advice. Check the final amount displayed before confirming a purchase.' },
 };
 export function Policy({ path }: { path: string }) {
   const p = policyMap[path];
