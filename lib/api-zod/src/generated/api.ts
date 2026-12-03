@@ -357,6 +357,35 @@ export const UpdateMeResponse = zod.object({
 })
 
 
+export const GetMyPolicyAcceptancesResponse = zod.object({
+  "pending": zod.array(zod.object({
+  "policyKey": zod.enum(['terms', 'privacy', 'refunds', 'disclaimer', 'pricing']),
+  "title": zod.string(),
+  "revisionId": zod.string(),
+  "effectiveDate": zod.coerce.date(),
+  "contentFingerprint": zod.string(),
+  "policyPath": zod.string()
+}))
+})
+
+
+export const acceptPolicyRevisionBodyRevisionIdMax = 120;
+
+
+
+export const AcceptPolicyRevisionBody = zod.object({
+  "policyKey": zod.enum(['terms', 'privacy', 'refunds', 'disclaimer', 'pricing']),
+  "revisionId": zod.string().min(1).max(acceptPolicyRevisionBodyRevisionIdMax)
+})
+
+export const AcceptPolicyRevisionResponse = zod.object({
+  "policyKey": zod.enum(['terms', 'privacy', 'refunds', 'disclaimer', 'pricing']),
+  "revisionId": zod.string(),
+  "contentFingerprint": zod.string(),
+  "acceptedAt": zod.coerce.date()
+})
+
+
 export const ListLawyersQueryParams = zod.object({
   "search": zod.coerce.string().optional(),
   "practiceArea": zod.coerce.string().optional(),
@@ -1901,6 +1930,31 @@ export const RecordAdminLegalReviewResponse = zod.object({
   "grievanceOfficerEmail": zod.string().email(),
   "approvedAt": zod.string()
 }),zod.null()]).optional()
+})
+
+
+export const getAdminPolicyAcceptancesResponsePoliciesItemAcceptedCountMin = 0;
+
+export const getAdminPolicyAcceptancesResponsePoliciesItemAccountCountMin = 0;
+
+
+
+export const GetAdminPolicyAcceptancesResponse = zod.object({
+  "policies": zod.array(zod.object({
+  "policyKey": zod.enum(['terms', 'privacy', 'refunds', 'disclaimer', 'pricing']),
+  "title": zod.string(),
+  "revisionId": zod.string(),
+  "effectiveDate": zod.coerce.date(),
+  "acceptedCount": zod.number().int().min(getAdminPolicyAcceptancesResponsePoliciesItemAcceptedCountMin),
+  "accountCount": zod.number().int().min(getAdminPolicyAcceptancesResponsePoliciesItemAccountCountMin),
+  "pendingAccounts": zod.array(zod.object({
+  "accountId": zod.string(),
+  "name": zod.string(),
+  "email": zod.string().email(),
+  "role": zod.enum(['client', 'lawyer', 'admin']),
+  "createdAt": zod.coerce.date()
+}))
+}))
 })
 
 

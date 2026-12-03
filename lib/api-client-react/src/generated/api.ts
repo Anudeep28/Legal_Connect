@@ -41,6 +41,7 @@ import type {
   AdminGrievanceUpdate,
   AdminLegalReview,
   AdminOverview,
+  AdminPolicyAcceptances,
   AdminSystemStatus,
   AdminTwilioUsageBudget,
   AdminTwilioUsageHistory,
@@ -87,12 +88,15 @@ import type {
   Message,
   MessageInput,
   MyGrievance,
+  MyPolicyAcceptances,
   Notification,
   PaymentRecord,
   PaymentVerification,
   PhoneCodeInput,
   PhoneInput,
   Platform,
+  PolicyAcceptance,
+  PolicyAcceptanceInput,
   PushEndpointInput,
   PushSubscriptionInput,
   ReadinessCheckStatus,
@@ -1617,6 +1621,183 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateMeMutationOptions(options), queryClient);
+    }
+
+export const getGetMyPolicyAcceptancesUrl = () => {
+
+
+
+
+  return `/api/me/policy-acceptances`
+}
+
+export const getMyPolicyAcceptances = async ( options?: Parameters<typeof customFetch>[1]): Promise<MyPolicyAcceptances> => {
+
+  return customFetch<MyPolicyAcceptances>(getGetMyPolicyAcceptancesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyPolicyAcceptancesQueryKey = () => {
+    return [
+    `/api/me/policy-acceptances`
+    ] as const;
+    }
+
+
+export const getGetMyPolicyAcceptancesQueryOptions = <TData = Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyPolicyAcceptancesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyPolicyAcceptances>>> = ({ signal }) => getMyPolicyAcceptances({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyPolicyAcceptancesQueryResult = NonNullable<Awaited<ReturnType<typeof getMyPolicyAcceptances>>>
+export type GetMyPolicyAcceptancesQueryError = ErrorType<void>
+
+
+export function useGetMyPolicyAcceptances<TData = Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyPolicyAcceptances>>,
+          TError,
+          Awaited<ReturnType<typeof getMyPolicyAcceptances>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyPolicyAcceptances<TData = Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyPolicyAcceptances>>,
+          TError,
+          Awaited<ReturnType<typeof getMyPolicyAcceptances>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyPolicyAcceptances<TData = Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMyPolicyAcceptances<TData = Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPolicyAcceptances>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyPolicyAcceptancesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAcceptPolicyRevisionUrl = () => {
+
+
+
+
+  return `/api/me/policy-acceptances`
+}
+
+export const acceptPolicyRevision = async (policyAcceptanceInput: PolicyAcceptanceInput, options?: Parameters<typeof customFetch>[1]): Promise<PolicyAcceptance> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PolicyAcceptance>(getAcceptPolicyRevisionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(policyAcceptanceInput)
+  }
+);}
+
+
+
+
+
+export const getAcceptPolicyRevisionMutationKey = () => ['acceptPolicyRevision'] as const;
+
+export const getAcceptPolicyRevisionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptPolicyRevision>>, TError,AcceptPolicyRevisionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptPolicyRevision>>, TError,AcceptPolicyRevisionMutationVariables, TContext> => {
+
+const mutationKey = getAcceptPolicyRevisionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptPolicyRevision>>, AcceptPolicyRevisionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  acceptPolicyRevision(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptPolicyRevisionMutationResult = NonNullable<Awaited<ReturnType<typeof acceptPolicyRevision>>>
+    export type AcceptPolicyRevisionMutationBody = BodyType<PolicyAcceptanceInput>
+    export type AcceptPolicyRevisionMutationError = ErrorType<void>
+    export type AcceptPolicyRevisionMutationVariables = {data: BodyType<PolicyAcceptanceInput>}
+
+    export const useAcceptPolicyRevision = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptPolicyRevision>>, TError,AcceptPolicyRevisionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptPolicyRevision>>,
+        TError,
+        AcceptPolicyRevisionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAcceptPolicyRevisionMutationOptions(options), queryClient);
     }
 
 export const getListLawyersUrl = (params?: ListLawyersParams,) => {
@@ -6026,6 +6207,101 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getRecordAdminLegalReviewMutationOptions(options), queryClient);
     }
+
+export const getGetAdminPolicyAcceptancesUrl = () => {
+
+
+
+
+  return `/api/admin/policy-acceptances`
+}
+
+export const getAdminPolicyAcceptances = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminPolicyAcceptances> => {
+
+  return customFetch<AdminPolicyAcceptances>(getGetAdminPolicyAcceptancesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPolicyAcceptancesQueryKey = () => {
+    return [
+    `/api/admin/policy-acceptances`
+    ] as const;
+    }
+
+
+export const getGetAdminPolicyAcceptancesQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPolicyAcceptancesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPolicyAcceptances>>> = ({ signal }) => getAdminPolicyAcceptances({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminPolicyAcceptancesQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPolicyAcceptances>>>
+export type GetAdminPolicyAcceptancesQueryError = ErrorType<void>
+
+
+export function useGetAdminPolicyAcceptances<TData = Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPolicyAcceptances>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPolicyAcceptances>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminPolicyAcceptances<TData = Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPolicyAcceptances>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPolicyAcceptances>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminPolicyAcceptances<TData = Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminPolicyAcceptances<TData = Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPolicyAcceptances>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminPolicyAcceptancesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getUpdateAdminConsultationCheckoutUrl = () => {
 

@@ -519,7 +519,7 @@ export function Policy({ path }: { path: string }) {
           }
         />
         <Notice icon={<Info />} className="policy-print-hide mb-8 print:hidden">{p.context}</Notice>
-        <section className="policy-print-hide mb-8 rounded-2xl border bg-card p-5 print:hidden" aria-label="Policy version and review status" data-testid="policy-revision-status">
+        <section id="policy-revision-status" className="policy-print-hide mb-8 scroll-mt-24 rounded-2xl border bg-card p-5 print:hidden" aria-label="Policy version and review status" data-testid="policy-revision-status">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-semibold">Revision {currentRevision?.revisionId ?? 'not recorded'}</h2>

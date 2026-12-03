@@ -225,6 +225,34 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Account" }
+  /me/policy-acceptances:
+    get:
+      operationId: getMyPolicyAcceptances
+      responses:
+        "200":
+          description: Counsel-approved material policy revisions the current account has not accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyPolicyAcceptances" }
+        "401":
+          description: Sign-in required
+    post:
+      operationId: acceptPolicyRevision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PolicyAcceptanceInput" }
+      responses:
+        "201":
+          description: Acceptance recorded for the current account and approved revision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PolicyAcceptance" }
+        "409":
+          description: Revision is not currently approved for acknowledgement
+        "401":
+          description: Sign-in required
   /lawyers:
     get:
       operationId: listLawyers
@@ -877,6 +905,17 @@ paths:
               schema: { $ref: "#/components/schemas/AdminLegalReview" }
         "403":
           description: Only the owner-designated administrator may record approval
+  /admin/policy-acceptances:
+    get:
+      operationId: getAdminPolicyAcceptances
+      responses:
+        "200":
+          description: Acceptance totals and active accounts still awaiting each material policy revision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminPolicyAcceptances" }
+        "403":
+          description: Owner-designated administrator access required
   /admin/consultation-checkout:
     put:
       operationId: updateAdminConsultationCheckout
@@ -1259,6 +1298,66 @@ components:
         grievanceOfficerName: { type: string, minLength: 2, maxLength: 160 }
         grievanceOfficerEmail: { type: string, format: email, maxLength: 254 }
         confirmApproval: { type: boolean, const: true }
+    PolicyAcceptanceRequirement:
+      type: object
+      required: [policyKey, title, revisionId, effectiveDate, contentFingerprint, policyPath]
+      properties:
+        policyKey: { type: string, enum: [terms, privacy, refunds, disclaimer, pricing] }
+        title: { type: string }
+        revisionId: { type: string }
+        effectiveDate: { type: string, format: date }
+        contentFingerprint: { type: string }
+        policyPath: { type: string }
+    MyPolicyAcceptances:
+      type: object
+      required: [pending]
+      properties:
+        pending:
+          type: array
+          items: { $ref: "#/components/schemas/PolicyAcceptanceRequirement" }
+    PolicyAcceptanceInput:
+      type: object
+      required: [policyKey, revisionId]
+      properties:
+        policyKey: { type: string, enum: [terms, privacy, refunds, disclaimer, pricing] }
+        revisionId: { type: string, minLength: 1, maxLength: 120 }
+    PolicyAcceptance:
+      type: object
+      required: [policyKey, revisionId, contentFingerprint, acceptedAt]
+      properties:
+        policyKey: { type: string, enum: [terms, privacy, refunds, disclaimer, pricing] }
+        revisionId: { type: string }
+        contentFingerprint: { type: string }
+        acceptedAt: { type: string, format: date-time }
+    AdminPolicyAcceptanceAccount:
+      type: object
+      required: [accountId, name, email, role, createdAt]
+      properties:
+        accountId: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [client, lawyer, admin] }
+        createdAt: { type: string, format: date-time }
+    AdminPolicyAcceptanceSummary:
+      type: object
+      required: [policyKey, title, revisionId, effectiveDate, acceptedCount, accountCount, pendingAccounts]
+      properties:
+        policyKey: { type: string, enum: [terms, privacy, refunds, disclaimer, pricing] }
+        title: { type: string }
+        revisionId: { type: string }
+        effectiveDate: { type: string, format: date }
+        acceptedCount: { type: integer, minimum: 0 }
+        accountCount: { type: integer, minimum: 0 }
+        pendingAccounts:
+          type: array
+          items: { $ref: "#/components/schemas/AdminPolicyAcceptanceAccount" }
+    AdminPolicyAcceptances:
+      type: object
+      required: [policies]
+      properties:
+        policies:
+          type: array
+          items: { $ref: "#/components/schemas/AdminPolicyAcceptanceSummary" }
     AdminLegalReview:
       type: object
       required: [canRecord, canManageGrievances, paymentVerificationComplete, paidConsultationsEnabled, consultationCheckout]

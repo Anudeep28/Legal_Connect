@@ -8,6 +8,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SiteFooter, SiteHeader } from '@/components/shell';
+import { PolicyAcceptanceGate } from '@/components/policy-acceptance-gate';
 
 const NotFound = lazy(() => import('@/pages/not-found'));
 const Home = lazy(() => import('@/pages/home'));
@@ -182,36 +183,38 @@ function AppRoutes() {
   return (
     <Shell>
       <ScrollTop />
-      <Suspense fallback={<RouteLoading />}>
-        <RoutedErrorBoundary>
-          <Switch>
-            <Route path="/" component={HomeRedirect} />
-            <Route path="/sign-in/*?" component={SignInPage} />
-            <Route path="/sign-up/*?" component={SignUpPage} />
-            <Route path="/lawyers" component={Lawyers} />
-            <Route path="/lawyers/:id" component={LawyerDetail} />
-            <Route path="/dashboard" component={Dashboard} />
-            <Route path="/consultations" component={Consultations} />
-            <Route path="/consultations/:id" component={ConsultationDetail} />
-            <Route path="/documents" component={Documents} />
-            <Route path="/documents/:id" component={DocumentEditor} />
-            <Route path="/templates" component={Templates} />
-            <Route path="/for-lawyers" component={ForLawyers} />
-            <Route path="/lawyer/profile" component={LawyerProfilePage} />
-            <Route path="/plans" component={Plans} />
-            <Route path="/settings" component={Settings} />
-            <Route path="/notifications" component={Notifications} />
-            <Route path="/grievances" component={Grievances} />
-            <Route path="/admin" component={Admin} />
-            <Route path="/privacy">{() => <Policy path="/privacy" />}</Route>
-            <Route path="/disclaimer">{() => <Policy path="/disclaimer" />}</Route>
-            <Route path="/terms">{() => <Policy path="/terms" />}</Route>
-            <Route path="/refund-policy">{() => <Policy path="/refund-policy" />}</Route>
-            <Route path="/pricing-policy">{() => <Policy path="/pricing-policy" />}</Route>
-            <Route component={NotFound} />
-          </Switch>
-        </RoutedErrorBoundary>
-      </Suspense>
+      <PolicyAcceptanceGate>
+        <Suspense fallback={<RouteLoading />}>
+          <RoutedErrorBoundary>
+            <Switch>
+              <Route path="/" component={HomeRedirect} />
+              <Route path="/sign-in/*?" component={SignInPage} />
+              <Route path="/sign-up/*?" component={SignUpPage} />
+              <Route path="/lawyers" component={Lawyers} />
+              <Route path="/lawyers/:id" component={LawyerDetail} />
+              <Route path="/dashboard" component={Dashboard} />
+              <Route path="/consultations" component={Consultations} />
+              <Route path="/consultations/:id" component={ConsultationDetail} />
+              <Route path="/documents" component={Documents} />
+              <Route path="/documents/:id" component={DocumentEditor} />
+              <Route path="/templates" component={Templates} />
+              <Route path="/for-lawyers" component={ForLawyers} />
+              <Route path="/lawyer/profile" component={LawyerProfilePage} />
+              <Route path="/plans" component={Plans} />
+              <Route path="/settings" component={Settings} />
+              <Route path="/notifications" component={Notifications} />
+              <Route path="/grievances" component={Grievances} />
+              <Route path="/admin" component={Admin} />
+              <Route path="/privacy">{() => <Policy path="/privacy" />}</Route>
+              <Route path="/disclaimer">{() => <Policy path="/disclaimer" />}</Route>
+              <Route path="/terms">{() => <Policy path="/terms" />}</Route>
+              <Route path="/refund-policy">{() => <Policy path="/refund-policy" />}</Route>
+              <Route path="/pricing-policy">{() => <Policy path="/pricing-policy" />}</Route>
+              <Route component={NotFound} />
+            </Switch>
+          </RoutedErrorBoundary>
+        </Suspense>
+      </PolicyAcceptanceGate>
     </Shell>
   );
 }

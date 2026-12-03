@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { communicationServices } from "../communication-config";
+import { getRequiredPolicyAcknowledgements } from "../policy-acknowledgements";
 import {
   getCurrentPolicyRevision,
   getPolicyReviewStatus,
@@ -32,6 +33,10 @@ const viteConfigSource = readFileSync(
 );
 const marketplaceSource = readFileSync(
   new URL("../../routes/marketplace.ts", import.meta.url),
+  "utf8",
+);
+const policyAcknowledgementsSource = readFileSync(
+  new URL("../policy-acknowledgements.ts", import.meta.url),
   "utf8",
 );
 
@@ -120,8 +125,9 @@ test("new security, conduct, pricing, and payment disclosures stay review-pendin
     "Refund & Cancellation Policy",
   ]) assert.ok(pricing.includes(phrase), `Pricing Policy should include: ${phrase}`);
 
-  assert.equal(policyRevisionHistory.terms.at(-1)?.revisionId, "terms-2026-12-04-client-safety");
+  assert.equal(policyRevisionHistory.terms.at(-1)?.revisionId, "terms-2026-12-04-client-safety-revised");
   assert.equal(policyRevisionHistory.terms.at(-1)?.reviewStatus, "pending-review");
+  assert.match(terms, /^TERMS OF SERVICE\n\nLast updated: 4 December 2026/m);
   assert.equal(policyRevisionHistory.pricing.at(-1)?.reviewStatus, "pending-review");
   assert.equal(getPolicyReviewStatus(policyRevisionHistory.pricing.at(-1), true), "pending-review");
   assert.match(pricing, /not legal advice/i);
@@ -170,6 +176,49 @@ test("policy revisions carry dates, review status, and retained wording", () => 
   );
   assert.match(simplePagesSource, /Previous revisions/);
   assert.match(simplePagesSource, /A previous approval does not carry forward to changed wording/);
+});
+
+test("only the exact counsel-approved material revision activates acknowledgement", () => {
+  const current = policyRevisionHistory.terms.at(-1)!;
+  const fingerprint = policyTextFingerprint(current.content);
+  assert.equal(current.requiresAcknowledgement, true);
+  assert.deepEqual(getRequiredPolicyAcknowledgements(false), []);
+  assert.deepEqual(getRequiredPolicyAcknowledgements(true), [], "pending review must not prompt users");
+  assert.ok(policyAcknowledgementsSource.includes(current.revisionId), "server registry must track the current Terms revision");
+  assert.ok(policyAcknowledgementsSource.includes(fingerprint), "server registry fingerprint must match the displayed Terms text");
+  assert.ok(policyAcknowledgementsSource.includes(`reviewStatus: "${current.reviewStatus}"`));
+  assert.ok(policyAcknowledgementsSource.includes("requiresAcknowledgement: true"));
+
+  const approvedRevision = {
+    policyKey: "terms",
+    title: "Terms of Service",
+    revisionId: "terms-approved-test",
+    effectiveDate: current.effectiveDate,
+    contentFingerprint: fingerprint,
+    reviewedFingerprint: fingerprint,
+    reviewStatus: "approved" as const,
+    requiresAcknowledgement: true,
+    policyPath: "/terms",
+  };
+  assert.equal(getRequiredPolicyAcknowledgements(false, [approvedRevision]).length, 0);
+  assert.deepEqual(getRequiredPolicyAcknowledgements(true, [approvedRevision]), [{
+    policyKey: "terms",
+    title: "Terms of Service",
+    revisionId: "terms-approved-test",
+    effectiveDate: current.effectiveDate,
+    contentFingerprint: fingerprint,
+    policyPath: "/terms",
+  }]);
+  assert.equal(
+    getRequiredPolicyAcknowledgements(true, [{ ...approvedRevision, reviewedFingerprint: "stale-fingerprint" }]).length,
+    0,
+    "a content fingerprint mismatch must not activate acknowledgement",
+  );
+  assert.equal(
+    getRequiredPolicyAcknowledgements(true, [{ ...approvedRevision, requiresAcknowledgement: false }]).length,
+    0,
+    "non-material revisions must not trigger acknowledgement",
+  );
 });
 
 test("signed-out visitors can open every policy from the footer or directly", () => {

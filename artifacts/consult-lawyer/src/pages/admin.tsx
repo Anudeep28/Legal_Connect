@@ -9,6 +9,7 @@ import {
   useListAdminLawyers, getListAdminLawyersQueryKey, useModerateLawyer,
   useListAdminReviews, getListAdminReviewsQueryKey, useModerateReview,
   getGetAdminLegalReviewQueryKey, useRecordAdminLegalReview,
+  getGetAdminPolicyAcceptancesQueryKey, useGetAdminPolicyAcceptances,
   useUpdateAdminConsultationCheckout,
   getGetAdminConsultationCheckoutHistoryQueryKey, useGetAdminConsultationCheckoutHistory,
   useListAdminGrievances, getListAdminGrievancesQueryKey, useUpdateAdminGrievance,
@@ -252,7 +253,69 @@ function LegalReviewTab() {
           </Button>
         </form>
       )}
+      {q.data.canRecord && <PolicyAcceptanceReview />}
     </div>
+  );
+}
+
+function PolicyAcceptanceReview() {
+  const q = useGetAdminPolicyAcceptances({
+    query: {
+      queryKey: getGetAdminPolicyAcceptancesQueryKey(),
+      refetchInterval: 30_000,
+      refetchOnWindowFocus: true,
+    },
+  });
+  if (q.isLoading) return <ListSkeleton />;
+  if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (!q.data.policies.length) {
+    return (
+      <Notice icon={<Info />}>
+        No counsel-approved material policy revision currently requires acknowledgement. Draft and pending-review revisions do not prompt users.
+      </Notice>
+    );
+  }
+  return (
+    <section className="space-y-4 rounded-3xl border bg-card p-5 md:p-7" data-testid="admin-policy-acceptances">
+      <div>
+        <h2 className="font-display text-2xl font-semibold">Policy acknowledgements</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Only active accounts are counted. Review who still needs to accept each counsel-approved material revision.
+        </p>
+      </div>
+      {q.data.policies.map((policy) => (
+        <article key={`${policy.policyKey}:${policy.revisionId}`} className="rounded-2xl border p-4" data-testid={`policy-acceptance-${policy.policyKey}`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold">{policy.title}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Revision {policy.revisionId} · Effective {fmtDate(policy.effectiveDate)}
+              </p>
+            </div>
+            <span className="rounded-full bg-secondary px-3 py-1 text-sm font-medium">
+              {policy.acceptedCount} of {policy.accountCount} accepted
+            </span>
+          </div>
+          {policy.pendingAccounts.length ? (
+            <div className="mt-4">
+              <h4 className="text-sm font-semibold">Still awaiting acceptance</h4>
+              <ul className="mt-2 divide-y rounded-xl border">
+                {policy.pendingAccounts.map((account) => (
+                  <li key={account.accountId} className="flex flex-wrap justify-between gap-2 p-3 text-sm">
+                    <span className="font-medium">{account.name}</span>
+                    <span className="text-muted-foreground">{account.email} · {account.role}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+              Every active account has accepted this revision.
+            </p>
+          )}
+        </article>
+      ))}
+    </section>
   );
 }
 

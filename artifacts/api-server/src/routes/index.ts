@@ -9,6 +9,7 @@ import adminGrievancesRouter from "./admin-grievances";
 import writingRouter from "./writing";
 import billingRouter from "./billing";
 import communicationRouter from "./communication";
+import policyAcceptancesRouter from "./policy-acceptances";
 import grievancesRouter from "./grievances";
 
 const router: IRouter = Router();
@@ -24,5 +25,6 @@ router.use(adminRouter);
 router.use(writingRouter);
 router.use(billingRouter);
 router.use(communicationRouter);
+router.use(policyAcceptancesRouter);
 
 export default router;

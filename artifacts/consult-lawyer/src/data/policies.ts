@@ -8,6 +8,7 @@ export type PolicyRevision = {
   revisionId: string;
   effectiveDate: string;
   reviewStatus: PolicyReviewStatus;
+  requiresAcknowledgement?: boolean;
   reviewedFingerprint?: string;
   content: string;
 };
@@ -702,7 +703,23 @@ for (const key of ['terms', 'privacy', 'disclaimer']) {
     revisionId: 'terms-2026-12-04-client-safety',
     effectiveDate: '2026-12-04',
     reviewStatus: 'pending-review',
+    requiresAcknowledgement: true,
     content,
+  });
+  const currentDraft = policyRevisionHistory.terms!.at(-1)!;
+  const datedContent = currentDraft.content.replace(
+    /^Last updated: \d{1,2} [A-Za-z]+ \d{4}$/m,
+    'Last updated: 4 December 2026',
+  );
+  if (datedContent === currentDraft.content) {
+    throw new Error('Could not update the Terms revision date before counsel review.');
+  }
+  policyRevisionHistory.terms!.push({
+    revisionId: 'terms-2026-12-04-client-safety-revised',
+    effectiveDate: '2026-12-04',
+    reviewStatus: 'pending-review',
+    requiresAcknowledgement: true,
+    content: datedContent,
   });
 }
 

@@ -10,3 +10,4 @@
 - [GitHub sync instructions](github-sync.md) — sync this project's future changes to main without creating branches; preserve the old app until replacement is explicitly approved.
 - [Object storage library version](object-storage-version.md) — keep @google-cloud/storage on v7; v9 breaks metadata reads with Replit's sidecar auth.
 - [HTTP mock callbacks](http-mock-callbacks.md) — Nock 15 reply callbacks use a Fetch Request; older two-argument examples can hang.
+- [Policy acknowledgement registry](policy-acknowledgements.md) — keep server approval metadata synchronized with the current immutable Terms revision and its content fingerprint.

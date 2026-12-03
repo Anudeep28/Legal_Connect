@@ -151,6 +151,112 @@ export interface LegalCounselApprovalInput {
   confirmApproval: true;
 }
 
+export type PolicyAcceptanceRequirementPolicyKey = typeof PolicyAcceptanceRequirementPolicyKey[keyof typeof PolicyAcceptanceRequirementPolicyKey];
+
+
+export const PolicyAcceptanceRequirementPolicyKey = {
+  terms: 'terms',
+  privacy: 'privacy',
+  refunds: 'refunds',
+  disclaimer: 'disclaimer',
+  pricing: 'pricing',
+} as const;
+
+export interface PolicyAcceptanceRequirement {
+  policyKey: PolicyAcceptanceRequirementPolicyKey;
+  title: string;
+  revisionId: string;
+  effectiveDate: string;
+  contentFingerprint: string;
+  policyPath: string;
+}
+
+export interface MyPolicyAcceptances {
+  pending: PolicyAcceptanceRequirement[];
+}
+
+export type PolicyAcceptanceInputPolicyKey = typeof PolicyAcceptanceInputPolicyKey[keyof typeof PolicyAcceptanceInputPolicyKey];
+
+
+export const PolicyAcceptanceInputPolicyKey = {
+  terms: 'terms',
+  privacy: 'privacy',
+  refunds: 'refunds',
+  disclaimer: 'disclaimer',
+  pricing: 'pricing',
+} as const;
+
+export interface PolicyAcceptanceInput {
+  policyKey: PolicyAcceptanceInputPolicyKey;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  revisionId: string;
+}
+
+export type PolicyAcceptancePolicyKey = typeof PolicyAcceptancePolicyKey[keyof typeof PolicyAcceptancePolicyKey];
+
+
+export const PolicyAcceptancePolicyKey = {
+  terms: 'terms',
+  privacy: 'privacy',
+  refunds: 'refunds',
+  disclaimer: 'disclaimer',
+  pricing: 'pricing',
+} as const;
+
+export interface PolicyAcceptance {
+  policyKey: PolicyAcceptancePolicyKey;
+  revisionId: string;
+  contentFingerprint: string;
+  acceptedAt: string;
+}
+
+export type AdminPolicyAcceptanceAccountRole = typeof AdminPolicyAcceptanceAccountRole[keyof typeof AdminPolicyAcceptanceAccountRole];
+
+
+export const AdminPolicyAcceptanceAccountRole = {
+  client: 'client',
+  lawyer: 'lawyer',
+  admin: 'admin',
+} as const;
+
+export interface AdminPolicyAcceptanceAccount {
+  accountId: string;
+  name: string;
+  email: string;
+  role: AdminPolicyAcceptanceAccountRole;
+  createdAt: string;
+}
+
+export type AdminPolicyAcceptanceSummaryPolicyKey = typeof AdminPolicyAcceptanceSummaryPolicyKey[keyof typeof AdminPolicyAcceptanceSummaryPolicyKey];
+
+
+export const AdminPolicyAcceptanceSummaryPolicyKey = {
+  terms: 'terms',
+  privacy: 'privacy',
+  refunds: 'refunds',
+  disclaimer: 'disclaimer',
+  pricing: 'pricing',
+} as const;
+
+export interface AdminPolicyAcceptanceSummary {
+  policyKey: AdminPolicyAcceptanceSummaryPolicyKey;
+  title: string;
+  revisionId: string;
+  effectiveDate: string;
+  /** @minimum 0 */
+  acceptedCount: number;
+  /** @minimum 0 */
+  accountCount: number;
+  pendingAccounts: AdminPolicyAcceptanceAccount[];
+}
+
+export interface AdminPolicyAcceptances {
+  policies: AdminPolicyAcceptanceSummary[];
+}
+
 export interface ConsultationCheckoutState {
   paused: boolean;
   /** @nullable */
